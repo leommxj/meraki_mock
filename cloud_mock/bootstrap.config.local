@@ -1,0 +1,54 @@
+# Cloud-mock bootstrap config.local — static policy layer.
+#
+# This file is address-independent: it NEVER changes when the mock server
+# moves. Mock addresses live in /storage/config (the cloud served config);
+# edit that file via SSH or push cloud_mock/data/configs.d/served_config.
+#
+# Protection model:
+#   - config.local wins over /storage/config for duplicate keys, so nothing
+#     here can be overridden by any cloud-served config.
+#   - leave_config_local_alone true makes config_updater skip this file
+#     entirely (it cannot even prune lines from it).
+
+leave_config_local_alone true
+valid_config true
+local_config_enabled true
+
+# Lifecycle guard: without this the AP enters unclaimed setup mode, distrusts
+# local intent and homes to the real Meraki cloud.
+claimed true
+
+# Serial + SSH root access lock (cloud cannot turn these off).
+serial_access_enabled true
+# `bootstrap.py` injects more_keys/root_access_list here. Never put a private
+# key on the AP or commit a fixed public key into this template.
+
+# Wired uplink recovery defaults: DHCP client. dhcp_hostname is intentionally
+# unset (cosmetic only; the firmware derives a hostname).
+static_wired_ip_enabled false
+disable_wired_dhcpd true
+
+# Fetch-path shaping: direct endpoints only, never mtunnel / DNS-over-HTTPS.
+direct_443_endpoints_enabled true
+mtunnel_http_enabled false
+config_over_mtunnel false
+firmware_over_mtunnel false
+list_over_mtunnel false
+long_list_update_enabled false
+config_fetch_dns_over_https_resolve false
+
+# Real-cloud blackhole + firmware-download loopback (address-independent).
+dns_a_records 127.0.0.1 config-2037.meraki.com, ::1 config-2037.meraki.com, 127.0.0.1 config-s.meraki.com, ::1 config-s.meraki.com, 127.0.0.1 doh.meraki.com, ::1 doh.meraki.com, 127.0.0.1 firmware.meraki.net, ::1 firmware.meraki.net, 127.0.0.1 firmware.meraki.com, ::1 firmware.meraki.com, 127.0.0.1 dashboard.meraki.com, ::1 dashboard.meraki.com, 127.0.0.1 account.meraki.com, ::1 account.meraki.com, 127.0.0.1 ap.meraki.com, ::1 ap.meraki.com, 127.0.0.1 setup.meraki.net, ::1 setup.meraki.net, 127.0.0.1 setup.meraki.com, ::1 setup.meraki.com, 127.0.0.1 gateway.meraki.net, ::1 gateway.meraki.net, 127.0.0.1 gateway.meraki.com, ::1 gateway.meraki.com, 127.0.0.1 gw.meraki.net, ::1 gw.meraki.net, 127.0.0.1 gw.meraki.com, ::1 gw.meraki.com, 127.0.0.1 mtunnel.meraki.com, ::1 mtunnel.meraki.com, 127.0.0.1 n1.meraki.com, ::1 n1.meraki.com, 127.0.0.1 spn1000.meraki.com, ::1 spn1000.meraki.com, 127.0.0.1 cnn.nt.meraki.cn, ::1 cnn.nt.meraki.cn, 127.0.0.1 cnw.nt.meraki.cn, ::1 cnw.nt.meraki.cn, 127.0.0.1 cne.nt.meraki.cn, ::1 cne.nt.meraki.cn, 127.0.0.1 cna.nt.meraki.cn, ::1 cna.nt.meraki.cn
+blocked_meraki_ip 127.0.0.1
+firmware_hostname_port 127.0.0.1:80
+firmware_secure_direct_443_url http://127.0.0.1/firmware
+firmware_secure_hostname_port 127.0.0.1:443
+ipv6_disabled true
+
+# Open Click host/NAT firewall for inbound SSH.
+firewall_host_ssh false
+firewall_inet_ssh false
+
+# Do NOT set clients_* keys. /24 masks trigger MerakiConfig::reset().
+# Do NOT set RF/VAP/nextunnel/NTP/secure_config_* keys here:
+# /storage/config owns everything dynamic, including the mock address.

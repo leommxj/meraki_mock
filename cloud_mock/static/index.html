@@ -1,0 +1,479 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Meraki Cloud Mock</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body x-data="app()" x-cloak>
+
+<!-- sidebar: device context -->
+<aside class="sidebar">
+  <div class="sb-head">
+    <h1>Cloud Mock</h1>
+    <input class="sb-filter" x-model="devFilter" placeholder="Filter devices…">
+  </div>
+  <div class="sb-body">
+    <button class="sb-item sb-default" :class="{'active': activeDevice===''}" @click="setDevice('')">
+      Default config
+    </button>
+    <template x-for="d in filteredDevs" :key="d.mac">
+      <button class="sb-item" :class="{'active': activeDevice===d.mac}" @click="setDevice(d.mac)">
+        <div class="sb-alias" x-text="d.alias || d.mac"></div>
+        <div class="sb-mac" x-text="d.mac + (d.nextunnel_connected_at ? ' ●' : '')"></div>
+      </button>
+    </template>
+    <div x-show="!filteredDevs.length" style="padding:.5rem;color:#666;font-size:.85rem">no devices</div>
+  </div>
+</aside>
+
+<!-- main content -->
+<div class="main">
+
+<div id="topbar">
+  <div class="ctl">
+    <a href="/bootstrap">Bootstrap config.local</a>
+    <button type="button" @click="logout()">Log out</button>
+  </div>
+</div>
+
+<nav id="tabs">
+  <a href="#/overview" @click.prevent="setTab('overview')" :class="{'active': tab==='overview'}">Overview</a>
+  <a href="#/devices" @click.prevent="setTab('devices')" :class="{'active': tab==='devices'}">Devices</a>
+  <a href="#/config" @click.prevent="setTab('config')" :class="{'active': tab==='config'}">Config</a>
+  <a href="#/nextunnel" @click.prevent="setTab('nextunnel')" :class="{'active': tab==='nextunnel'}">Nextunnel</a>
+  <a href="#/syslog" @click.prevent="setTab('syslog')" :class="{'active': tab==='syslog'}">Syslog</a>
+</nav>
+
+<section class="tab" :class="{'active': tab==='overview'}" id="tab_overview">
+  <div class="dev-cards">
+    <div class="dcard"><span class="num" x-text="overviewData.online + ' / ' + overviewData.registered + ' / ' + overviewData.total"></span><span class="lbl">Online / Registered / Total</span></div>
+    <div class="dcard"><span class="num" x-text="overviewData.connected + ' / ' + overviewData.total + ' connected'"></span><span class="lbl">nextunnel connected / total</span></div>
+    <div class="dcard"><span class="num" x-text="overviewData.lastFetch"></span><span class="lbl">last config fetch</span></div>
+    <div class="dcard"><span class="num" x-text="overviewData.clients + ' / ' + overviewData.apsWithClients"></span><span class="lbl">clients / APs</span></div>
+  </div>
+  <section class="blk" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Server info</h2>
+    <div class="blk-b" x-show="open">
+      <pre x-text="serverInfo ? JSON.stringify(serverInfo, null, 2) : 'unavailable'"></pre>
+    </div>
+  </section>
+</section>
+
+<section class="tab" :class="{'active': tab==='devices'}" id="tab_devices">
+  <section class="blk" id="blk_devices">
+    <h2 class="blk-h">Devices</h2>
+    <div class="blk-b">
+      <div class="scrollbox">
+        <table id="devices">
+          <thead><tr><th></th><th>Alias</th><th>MAC</th><th>IP</th><th>Build</th><th>nextunnel</th><th>Last fetch</th><th>serve config</th><th>accept tunnel</th></tr></thead>
+          <template x-for="d in devs" :key="d.mac">
+            <tbody>
+              <tr>
+                <td><button class="exp" @click="toggleExpanded(d.mac)" x-text="isExpanded(d.mac) ? '◀' : '▶'"></button></td>
+                <td><input class="alias" x-model="aliases[d.mac]" @blur="saveAlias(d.mac)"></td>
+                <td x-text="d.mac"></td>
+                <td x-text="d.ip || ''"></td>
+                <td x-text="d.build || ''"></td>
+                <td x-text="d.nextunnel_connected_at ? 'connected ' + d.nextunnel_connected_at : ''"></td>
+                <td x-text="d.last_seen"></td>
+                <td><input type="checkbox" :checked="d.serve_config" @change="updatePolicy(d.mac, 'serve_config', $event.target.checked)"></td>
+                <td><input type="checkbox" :checked="d.accept_nextunnel" @change="updatePolicy(d.mac, 'accept_nextunnel', $event.target.checked)"></td>
+              </tr>
+              <template x-if="isExpanded(d.mac)">
+                <tr class="detail">
+                  <td colspan="9">
+                    <div class="ops">
+                      <label>IP allowlist: <input x-model="allowlists[d.mac]" @blur="saveAllowlist(d.mac)"></label>
+                      <button class="mini" @click="removeDevice(d.mac)">remove device</button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </template>
+          <tbody x-show="!devs.length"><tr><td colspan="9">no devices</td></tr></tbody>
+        </table>
+      </div>
+      <p>Unknown devices start observe-only: tunnel accepted, config 404. Enable per device. Expand a row (▶) for the IP allowlist and removal. Allowlist empty = allow all IPs.</p>
+      <form @submit.prevent="addDevice()">
+        <label>Add device by MAC: <input x-model="newMac" placeholder="aa:bb:cc:dd:ee:ff" required></label>
+        <button type="submit">Add</button>
+        <span x-text="addDevStatus" class="status"></span>
+      </form>
+    </div>
+  </section>
+</section>
+
+<section class="tab" :class="{'active': tab==='config'}" id="tab_config">
+  <div class="cfg-bar" style="position:sticky;top:0;z-index:10;background:#fff;padding:.5rem 0;border-bottom:1px solid #ddd">
+    <p style="margin:0 0 .3rem">
+      <strong x-show="activeDevice===''">Editing default config for all APs</strong>
+      <strong x-show="activeDevice!==''" x-text="'Editing: ' + ((activeDevObj && activeDevObj.alias) || activeDevice)"></strong>
+      <span x-text="cfgOvrText"></span>
+      <button type="button" class="mini" x-show="activeDevice!=='' && cfgOvrText==='(inheriting default; Apply creates an override)'" @click="createOverride()">Create override</button>
+      <button type="button" class="mini" x-show="activeDevice!=='' && cfgOvrText==='(override active)'" @click="deleteOverride()">Delete override</button>
+    </p>
+    <div class="cfg-actions">
+      <button type="button" @click="previewConfig()">Generate preview</button>
+      <button type="button" @click="applyConfig()">Apply</button>
+      <span x-show="cfgStatus" x-text="cfgStatus" class="status" role="status" aria-live="polite"
+            :class="{'err': /failed|unapplied|loading|changed|nothing/.test(cfgStatus)}"></span>
+    </div>
+  </div>
+  <div class="full" style="margin:1rem 0">
+    <form id="config" @submit.prevent="applyConfig()" @input="configDirty=true" @change="configDirty=true">
+      <div class="full">
+        <template x-for="g in (schema && schema.groups) || []" :key="g">
+          <section class="blk cfggrp" x-data="{open: true}" :class="{'closed': !open}">
+            <h3 class="blk-h grp" @click="open = !open" x-text="g"></h3>
+            <div class="blk-b flds" x-show="open">
+              <p class="grpnote" x-show="g==='sysbase'">Nextunnel steering and optional CA injection are mock-only controls stored as inert metadata; generated AP keys appear only in the preview.</p>
+
+              <template x-for="f in (schema && schema.fields.filter(fi => fi.group === g && !fi.sub && fi.key !== 'nextunnel_enabled' && !fi.key.startsWith('inject_cert_'))) || []" :key="f.key">
+                <label style="position:relative">
+                  <span x-text="f.label"></span>
+                  <span class="mock-tag" x-show="f.mock">mock</span>
+                  <template x-if="f.kind==='text'"><input x-model="cfg[f.key]"></template>
+                  <template x-if="f.kind!=='text'">
+                    <select x-model="cfg[f.key]">
+                      <option value="">(unset)</option>
+                      <template x-for="c in (f.choices || [])" :key="choiceValue(c)">
+                        <option :value="choiceValue(c)" x-text="choiceLabel(c)"></option>
+                      </template>
+                    </select>
+                  </template>
+                </label>
+              </template>
+
+              <template x-if="g==='sysbase'">
+                <div class="bpsub" x-data="{open: false}" style="grid-column:span 2;margin:.5rem 0">
+                  <h4 @click="open = !open" style="cursor:pointer;margin:.1rem 0 .5rem;display:flex;align-items:center;gap:.3rem">
+                    <span x-text="open ? '▼' : '▶'"></span>
+                    Nextunnel / Inject Cert
+                  </h4>
+                  <div class="flds" x-show="open">
+                    <template x-for="f in (schema && schema.fields.filter(fi => fi.group === 'sysbase' && (fi.key === 'nextunnel_enabled' || fi.key.startsWith('inject_cert_')))) || []" :key="f.key">
+                      <label style="position:relative">
+                        <span x-text="f.label"></span>
+                        <span class="mock-tag" x-show="f.mock">mock</span>
+                        <template x-if="f.kind==='text' && f.key!=='inject_cert_cert'">
+                          <input x-model="cfg[f.key]">
+                        </template>
+                        <template x-if="f.key==='inject_cert_cert'">
+                          <textarea x-model="certDisplay" rows="8" style="width:100%;font-family:monospace"></textarea>
+                        </template>
+                        <template x-if="f.kind!=='text'">
+                          <select x-model="cfg[f.key]">
+                            <option value="">(unset)</option>
+                            <template x-for="c in (f.choices || [])" :key="choiceValue(c)">
+                              <option :value="choiceValue(c)" x-text="choiceLabel(c)"></option>
+                            </template>
+                          </select>
+                        </template>
+                      </label>
+                    </template>
+                  </div>
+                </div>
+              </template>
+
+              <template x-if="g==='wireless'">
+                <div>
+                  <template x-for="r in (schema && schema.radios) || []" :key="r.id">
+                    <div>
+                      <h4 class="radioh" x-text="r.title"></h4>
+                      <template x-for="f in (schema && schema.fields.filter(fi => fi.sub === 'radio'+r.id)) || []" :key="f.key">
+                        <label>
+                          <span x-text="f.label"></span>
+                          <span class="mock-tag" x-show="f.mock">mock</span>
+                          <template x-if="f.kind==='text'"><input x-model="cfg[f.key]"></template>
+                          <template x-if="f.kind!=='text'">
+                            <select x-model="cfg[f.key]">
+                              <option value="">(unset)</option>
+                              <template x-for="c in (f.choices || [])" :key="choiceValue(c)">
+                                <option :value="choiceValue(c)" x-text="choiceLabel(c)"></option>
+                              </template>
+                            </select>
+                          </template>
+                        </label>
+                      </template>
+                    </div>
+                  </template>
+
+                  <div id="vaps">
+                    <template x-for="(v,i) in vaps" :key="v.n">
+                      <div class="vapsec">
+                        <h4>
+                          <span>vap<input type="number" class="vapidx" x-model.number="v.editN" @change="renameVap(i, v.editN)"></span>
+                          <button type="button" class="mini" @click="removeVap(v.n)">remove</button>
+                        </h4>
+                        <div class="vapfields">
+                          <template x-for="f in (schema && schema.vap_fields) || []" :key="f[0]">
+                            <label>
+                              <span x-text="f[1]"></span>
+                              <template x-if="f[2]==='bool'">
+                                <select x-model="cfg['vap'+v.n+':'+f[0]]">
+                                  <option value="">(unset)</option>
+                                  <option value="true">true</option>
+                                  <option value="false">false</option>
+                                </select>
+                              </template>
+                              <template x-if="f[2]!=='bool'">
+                                <input x-model="cfg['vap'+v.n+':'+f[0]]">
+                              </template>
+                            </label>
+                          </template>
+                          <label>
+                            radios
+                            <select x-model="vapRadios[v.n]">
+                              <option value="">(disabled)</option>
+                              <template x-for="r in (schema && schema.radios) || []" :key="r.id">
+                                <option :value="''+r.id" x-text="r.title"></option>
+                              </template>
+                              <option :value="(schema && schema.radios.map(r=>''+r.id).join(',')) || ''" x-show="schema && schema.radios.length>1">all radios</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </template>
+                  </div>
+                  <button type="button" @click="addVap()">Add VAP</button>
+                </div>
+              </template>
+            </div>
+          </section>
+        </template>
+      </div>
+    </form>
+  </div>
+
+  <section class="blk" x-data="{open: true}" :class="{'closed': !open}">
+    <h3 class="blk-h grp" @click="open = !open">Layers (overrides / append)</h3>
+    <div class="blk-b" x-show="open">
+      <p>Overrides, one per line: <code>key value</code> to set, bare <code>key</code> to remove from the base block.</p>
+      <textarea x-model="overrides" @input="configDirty=true" rows="5" style="width:100%;font-family:monospace"></textarea>
+      <p>Extra lines (append): served verbatim after <code># BEGIN-append-BEGIN</code>.</p>
+      <textarea x-model="append" @input="configDirty=true" rows="8" style="width:100%;font-family:monospace"></textarea>
+    </div>
+  </section>
+
+  <section class="blk" x-data="{open: true}" :class="{'closed': !open}">
+    <h3 class="blk-h grp" @click="open = !open">Editable preview</h3>
+    <div class="blk-b" x-show="open">
+      <p>Generated from the form above, or edit directly and apply. On the next form save the content is re-sorted into the marked blocks.</p>
+      <textarea x-model="previewText" @input="previewDirty=true" rows="16" style="width:100%;font-family:monospace"></textarea>
+      <div x-text="cfgWarnings.length ? ('append lines shadowed by base block (never applied): ' + cfgWarnings.join(', ')) : ''" class="err"></div>
+    </div>
+  </section>
+</section>
+
+<section class="tab" :class="{'active': tab==='nextunnel'}" id="tab_nextunnel">
+  <div x-show="ntStale" class="err" style="margin:.5rem 0">nextunnel stale / disabled</div>
+
+  <section class="blk" id="blk_nt" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">nextunnel status</h2>
+    <div class="blk-b" x-show="open"><pre x-text="ntStatus ? JSON.stringify(ntStatus, null, 2) : 'disconnected'"></pre></div>
+  </section>
+
+  <section class="blk" id="blk_dp" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Overlay dataplane</h2>
+    <div class="blk-b" x-show="open"><pre x-text="dpStatus ? JSON.stringify(dpStatus, null, 2) : 'disabled'"></pre></div>
+  </section>
+
+  <section class="blk" id="blk_clients">
+    <h2 class="blk-h">Current clients</h2>
+    <div class="blk-b">
+      <div class="scrollbox">
+        <table id="clients">
+          <thead><tr><th>AP</th><th>MAC</th><th>IP</th><th>Hostname</th><th>VAP</th><th>Band</th><th>Chan</th><th>RSSI</th><th>Caps</th><th>Assoc(s)</th></tr></thead>
+          <tbody>
+            <template x-for="c in clients" :key="(c.ap||'') + c.mac + (c.vap||'')">
+              <tr>
+                <td x-text="c.ap || ''"></td>
+                <td x-text="c.mac || ''"></td>
+                <td x-text="c.ip || ''"></td>
+                <td x-text="c.hostname || ''"></td>
+                <td x-text="c.vap || ''"></td>
+                <td x-text="c.band || ''"></td>
+                <td x-text="c.chan || ''"></td>
+                <td x-text="c.rssi || ''"></td>
+                <td x-text="c.caps || ''"></td>
+                <td x-text="c.assoc_time || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!clients.length"><td colspan="10">no clients</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="blk_wids">
+    <h2 class="blk-h">WIDS / WIPS</h2>
+    <div class="blk-b">
+      <h3>Possible rogue APs (proberesp)</h3>
+      <div class="scrollbox">
+        <table id="rogue_aps">
+          <thead><tr><th>AP</th><th>SSID</th><th>MAC/BSSID</th><th>Band</th><th>Chan</th><th>Mode</th><th>Auth</th><th>RSSI</th></tr></thead>
+          <tbody>
+            <template x-for="r in wids.rogue_aps" :key="(r.ap||'') + r.bssid">
+              <tr>
+                <td x-text="r.ap || ''"></td>
+                <td x-text="r.ssid || '(hidden)'"></td>
+                <td x-text="r.bssid || ''"></td>
+                <td x-text="r.band || ''"></td>
+                <td x-text="r.chan_s || ''"></td>
+                <td x-text="r.wmode || ''"></td>
+                <td x-text="r.auth || ''"></td>
+                <td x-text="r.rssi || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!wids.rogue_aps.length"><td colspan="8">none</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Probing devices (probereq)</h3>
+      <div class="scrollbox">
+        <table id="probing">
+          <thead><tr><th>AP</th><th>MAC</th><th>Probes</th><th>Last RSSI</th><th>Max RSSI</th></tr></thead>
+          <tbody>
+            <template x-for="r in wids.probing_devices" :key="(r.ap||'') + r.mac">
+              <tr>
+                <td x-text="r.ap || ''"></td>
+                <td x-text="r.mac || ''"></td>
+                <td x-text="r.total_probes || ''"></td>
+                <td x-text="r.last_rssi || ''"></td>
+                <td x-text="r.max_recent_rssi || r.max_rssi || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!wids.probing_devices.length"><td colspan="5">none</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Unassociated / rogue clients</h3>
+      <div class="scrollbox">
+        <table id="rogue_clients">
+          <thead><tr><th>AP</th><th>Client</th><th>BSSID</th><th>Contained</th><th>Ago</th></tr></thead>
+          <tbody>
+            <template x-for="r in wids.rogue_clients" :key="(r.ap||'') + r.client + r.bssid">
+              <tr>
+                <td x-text="r.ap || ''"></td>
+                <td x-text="r.client || ''"></td>
+                <td x-text="r.bssid || ''"></td>
+                <td x-text="r.contained || ''"></td>
+                <td x-text="r.ago || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!wids.rogue_clients.length"><td colspan="5">none</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="blk_tevents">
+    <h2 class="blk-h">Events (event_log via tunnel)</h2>
+    <div class="blk-b">
+      <div class="scrollbox">
+        <table id="tevents">
+          <thead><tr><th>Time</th><th>Device</th><th>Source</th><th>Message</th></tr></thead>
+          <tbody>
+            <template x-for="e in tunnelEvents" :key="e.time + e.device + e.source + e.message">
+              <tr>
+                <td x-text="e.time || ''"></td>
+                <td x-text="e.device || ''"></td>
+                <td x-text="e.source || ''"></td>
+                <td x-text="e.message || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!tunnelEvents.length"><td colspan="4">no events</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk closed" id="blk_msglog" x-data="{open: false}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Route message log (debug)</h2>
+    <div class="blk-b" x-show="open">
+      <p>Capture inbound/outbound Route messages for the device selected above. Temporary: in-memory only, capped at 300 entries, cleared on every enable, off by default.</p>
+      <p>
+        <label style="flex-direction:row;align-items:center;gap:.4rem">Capture
+          <select x-model="msglogSel"><option value="false">off</option><option value="true">on</option></select>
+        </label>
+        <button type="button" class="mini" @click="setMsglog()">Apply</button>
+        <span x-text="msglogState" class="status"></span>
+      </p>
+      <div class="scrollbox">
+        <table id="msglog">
+          <thead><tr><th>Time</th><th>Dir</th><th>Type</th><th>Detail</th></tr></thead>
+          <tbody>
+            <template x-for="m in msglog.messages" :key="m.time + m.dir + m.type + m.detail">
+              <tr>
+                <td x-text="m.time || ''"></td>
+                <td x-text="m.dir || ''"></td>
+                <td x-text="m.type || ''"></td>
+                <td x-text="m.detail || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!msglog.messages.length"><td colspan="4">no messages</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk closed" id="blk_raw" x-data="{open: false}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Raw tunnel console (debug)</h2>
+    <div class="blk-b" x-show="open">
+      <p>Fetch any evhttpd path on the AP through the overlay tunnel. Uses the device selected above.</p>
+      <p>
+        <input x-model="rawPath" style="width:70%;font-family:monospace">
+        <button type="button" @click="rawFetch()">Fetch</button>
+      </p>
+      <p>quick:
+        <button type="button" class="mini" :disabled="rawBusy" @click="rawHealth()">health</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=client_ip_table/dump_xml'; rawFetch()">clients</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=association_table/cur_assoc_list_xml'; rawFetch()">assoc</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=rssi_tracker/list'; rawFetch()">rssi</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=mon1_decap/proberesp_tracker/list'; rawFetch()">rogue aps</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=mon1_decap/probereq_tracker/list'; rawFetch()">probing</button>
+        <button type="button" class="mini" @click="rawPath = '/click_read?handler=event_log/log_state'; rawFetch()">event_log</button>
+      </p>
+      <pre x-text="rawOut" style="max-height:320px;overflow:auto"></pre>
+    </div>
+  </section>
+</section>
+
+<section class="tab" :class="{'active': tab==='syslog'}" id="tab_syslog">
+  <section class="blk" id="blk_events">
+    <h2 class="blk-h">Syslog (AP &rarr; UDP push)</h2>
+    <div class="blk-b">
+      <div class="scrollbox">
+        <table id="events">
+          <thead><tr><th>Time</th><th>Device</th><th>Source</th><th>Message</th></tr></thead>
+          <tbody>
+            <template x-for="e in syslogEvents" :key="e.time + e.device + e.source + e.message">
+              <tr>
+                <td x-text="e.time || ''"></td>
+                <td x-text="e.device || ''"></td>
+                <td x-text="e.source || ''"></td>
+                <td x-text="e.message || ''"></td>
+              </tr>
+            </template>
+            <tr x-show="!syslogEvents.length"><td colspan="4">no events</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</section>
+
+</div><!-- /main -->
+
+<script src="/static/app.js"></script>
+</body>
+</html>

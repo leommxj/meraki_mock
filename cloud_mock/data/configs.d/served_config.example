@@ -1,0 +1,74 @@
+# Example default configuration served to APs.
+#
+# Copy this file manually to the ignored sibling `served_config` before first
+# start, then edit any lab-specific values as needed.
+
+valid_config true
+five_ghz_radio_enabled true
+country US
+ntp_enabled true
+wips_enabled true
+wips_contain_enabled false
+
+default_channel_mon0 1
+channel_width_mon0 40
+tx_power_limit_wifi0 30
+max_mode_wifi0 6
+default_channel_mon1 36
+channel_width_mon1 160
+tx_power_limit_wifi1 30
+max_mode_wifi1 6
+is_auto_channel_mon0 false
+auto_channel_mon0 false
+ax_he_disabled_wifi0 false
+is_auto_channel_mon1 false
+auto_channel_mon1 false
+ax_he_disabled_wifi1 false
+site_survey_enabled false
+gw_local_channel_assignment false
+
+secure_config_url http://192.168.222.218:9999/config/node?
+secure_config_direct_443_url http://192.168.222.218:9999/config/node?
+secure_config_direct_443_hostname 192.168.222.218
+secure_config_server_ip 192.168.222.218
+direct_443_endpoints_enabled true
+mtunnel_http_enabled false
+config_over_mtunnel false
+firmware_over_mtunnel false
+list_over_mtunnel false
+long_list_update_enabled false
+config_fetch_dns_over_https_resolve false
+dns_a_records config-2037.meraki.com 192.168.222.218 config-s.meraki.com 192.168.222.218
+blocked_meraki_ip 127.0.0.1
+
+vap0:enabled true
+vap0:enabled_wifi0 true
+vap0:enabled_wifi1 false
+vap0:wpa_psk_enabled true
+vap0:wpa2_psk_only true
+vap0:wpa_wpa1_allowed false
+vap0:no_nat_enabled true
+vap0:lan_isolation_enabled false
+vap0:hidden_ssid false
+vap0:vlan_tagging_enabled false
+vap0:local_ssid meraki-mock-24g
+vap0:wpa_psk_passphrase changeme123
+
+vap1:enabled true
+vap1:enabled_wifi0 false
+vap1:enabled_wifi1 true
+vap1:wpa_psk_enabled true
+vap1:wpa2_psk_only true
+vap1:wpa_wpa1_allowed false
+vap1:no_nat_enabled true
+vap1:lan_isolation_enabled false
+vap1:hidden_ssid false
+vap1:vlan_tagging_enabled false
+vap1:local_ssid meraki-mock-5g
+vap1:wpa_psk_passphrase changeme123
+
+# Keep the real Meraki nextunnel disabled until the mock endpoint and CA are
+# configured in the Web UI.
+nextunnel_enabled false
+nextunnel_server_addresses 127.0.0.1:443
+nextunnel_server_names localhost

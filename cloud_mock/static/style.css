@@ -1,0 +1,90 @@
+[x-cloak]{display:none!important}
+.mock-tag{position:absolute;top:-.15rem;right:0;font-size:.55rem;background:#f0ad4e;color:#fff;padding:.03rem .2rem;border-radius:3px;text-transform:uppercase;letter-spacing:.02em}
+body{font-family:system-ui,sans-serif;margin:0;padding:0;color:#222}
+.main{padding:1rem 2rem 2rem}
+h1{padding-bottom:.3rem;margin:0}
+table{border-collapse:collapse;width:100%;margin:1rem 0}
+th,td{border:1px solid #ddd;padding:.5rem;text-align:left}
+th{background:#f4f4f4}
+
+/* sidebar */
+.sidebar{width:220px;position:fixed;top:0;left:0;height:100vh;background:#f8f9fa;border-right:1px solid #ddd;display:flex;flex-direction:column;z-index:10}
+.sidebar .sb-head{padding:1rem;border-bottom:1px solid #ddd;background:#fff}
+.sidebar .sb-head h1{font-size:1.1rem;margin:0 0 .5rem}
+.sidebar .sb-body{flex:1;overflow-y:auto;padding:.5rem}
+.sidebar .sb-filter{width:100%;padding:.3rem;margin-bottom:.5rem;border:1px solid #ccc;border-radius:4px;box-sizing:border-box}
+.sidebar .sb-item{display:block;width:100%;text-align:left;padding:.4rem .6rem;margin-bottom:.15rem;border:none;border-radius:4px;background:transparent;cursor:pointer;font-size:.9rem;font:inherit}
+.sidebar .sb-item:hover{background:#e9ecef}
+.sidebar .sb-item.active{background:#455a74;color:#fff}
+.sidebar .sb-item .sb-alias{font-weight:600}
+.sidebar .sb-item .sb-mac{font-size:.8rem;opacity:.8}
+.sidebar .sb-default{font-weight:600}
+.main{margin-left:220px;flex:1;max-width:none}
+
+/* topbar */
+#topbar{display:flex;justify-content:flex-end;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+
+/* tabs */
+nav#tabs{display:flex;gap:.25rem;margin-top:1rem;border-bottom:1px solid #ccc}
+nav#tabs a{padding:.5rem 1.1rem;text-decoration:none;color:#555;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0}
+nav#tabs a:hover{background:#f8f8f8}
+nav#tabs a.active{background:#f4f4f4;border-color:#ccc;color:#000;font-weight:600}
+.tab{display:none}
+.tab.active{display:block}
+
+/* overview & device cards */
+.cards,.dev-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.8rem;margin:1rem 0}
+.card,.dcard{border:1px solid #ddd;border-radius:6px;padding:.7rem .9rem;background:#fafafa}
+.card .num,.dcard .num{font-size:1.5rem;font-weight:600}
+.card .lbl,.dcard .lbl{color:#666;font-size:.85rem}
+
+/* collapsible blocks */
+.blk{border:1px solid #ddd;border-radius:6px;margin:1rem 0}
+.blk-h{margin:0;padding:.6rem .8rem;cursor:pointer;user-select:none;display:flex;justify-content:space-between;align-items:center;background:#f4f4f4;border-radius:6px 6px 0 0}
+.blk-h::after{content:"\25BE";font-size:.9em;color:#666}
+.blk.closed .blk-h{border-radius:6px}
+.blk.closed .blk-h::after{content:"\25B8"}
+.blk-b{padding:0 .8rem .8rem}
+.blk.closed .blk-b{display:none}
+
+/* config group headers */
+h3.grp{background:#455a74;color:#fff;font-size:1rem}
+h3.grp::after{color:#dde}
+
+/* scroll tables */
+.scrollbox{max-height:280px;overflow-y:auto;border:1px solid #e0e0e0}
+.scrollbox table{margin:0}
+.scrollbox thead th{position:sticky;top:0;background:#f4f4f4;z-index:1}
+
+/* form layout inside config */
+form#config{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+form#config .full{grid-column:span 2}
+label{display:flex;flex-direction:column;gap:.25rem}
+input,select,button,textarea{padding:.4rem;font:inherit}
+button{justify-self:start}
+button.mini{padding:.1rem .5rem;font-size:.85em}
+
+/* status & errors */
+.status{color:#080;margin:1rem 0}
+.err{color:#a00}
+.cfg-actions{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.cfg-bar .status{margin:0;min-width:12rem}
+pre{background:#f4f4f4;padding:.5rem;overflow:auto}
+
+/* devices detail rows */
+tr.detail td{background:#fafafa;border-top:none}
+tr.detail .ops{display:flex;gap:1.2rem;align-items:center;flex-wrap:wrap}
+tr.detail label{flex-direction:row;align-items:center;gap:.4rem}
+button.exp{padding:.1rem .4rem;color:#555}
+
+/* config specific */
+.grpnote{grid-column:span 2;margin:.1rem 0 .4rem;color:#555;font-size:.9em}
+.bpsub{grid-column:span 2;border:1px dashed #c5c5c5;border-radius:6px;padding:.5rem .7rem;margin-top:.4rem}
+.bpsub h4{margin:.2rem 0 .4rem}
+h4.radioh{grid-column:span 2;margin:.7rem 0 .1rem;padding-bottom:.2rem;border-bottom:1px solid #ccc}
+#vaps{grid-column:span 2}
+.vapsec{border:1px solid #d5dce4;border-radius:6px;padding:.5rem .7rem;margin:.5rem 0}
+.vapsec h4{margin:.1rem 0 .5rem;display:flex;justify-content:space-between;align-items:center}
+.vapsec .vapfields{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.vapidx{width:4.5rem;margin-left:.3rem}
+

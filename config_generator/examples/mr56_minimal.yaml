@@ -1,0 +1,43 @@
+# MR56 default bring-up / debug configuration.
+# Purpose: safe standalone setup for first connection and troubleshooting.
+#   - The wired uplink gets its own address by DHCP.
+#   - NAT mode: the AP serves DHCP to wireless clients and NATs them through
+#     the wired uplink.
+#   - One SSID on both bands, conservative RF (HT20 / VHT80, moderate power).
+#   - SSH root access enabled, all Meraki cloud endpoints blocked.
+
+ssh:
+  public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPRudHvdzAErGHrjDxVz3GUJaP8GKNTyuvPBD84L1xlb pi@mr56"
+  root_access_list: pi@mr56
+  serial_access: true
+
+uplink:
+  dhcp: true
+  hostname: mr56local
+
+radios:
+  - channel: 6
+    width: 20
+    tx_power_dbm: 17
+    max_mode: 4            # 11g HT20
+  - channel: 36
+    width: 80
+    tx_power_dbm: 20
+    max_mode: 5            # 11a VHT80
+
+vaps:
+  - ssid: mr56test
+    passphrase: changeme123
+    wpa_wpa1_allowed: false   # pure WPA2-CCMP
+    no_nat: false             # AP DHCP + NAT for wireless clients
+    lan_isolation: false
+    hidden: false
+    enabled_wifi: [0, 1]      # same SSID on both bands
+
+cloud_block:
+  block_ip: 127.0.0.1
+
+country: US
+claimed: true                 # required for radio1 (5 GHz)
+five_ghz_radio_enabled: true
+leave_config_local_alone: true

@@ -1,0 +1,13 @@
+[project]
+name = "meraki-mock"
+version = "0.2.0"
+description = "Mock Meraki cloud (config + web + nextunnel)"
+requires-python = ">=3.9"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+nextunnel = ["grpcio>=1.62", "protobuf>=4.25"]
+all = ["grpcio>=1.62", "protobuf>=4.25"]
+
+[tool.uv]
+default-groups = []

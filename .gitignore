@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Runtime state and local secrets
+cloud_mock/data/server.yaml
+cloud_mock/data/devices.json
+cloud_mock/data/certs/
+cloud_mock/data/logs/
+cloud_mock/data/keys/
+cloud_mock/data/configs.d/*
+!cloud_mock/data/configs.d/served_config.example
+
+# Legacy runtime locations (keep accidental copies out of Git)
+cloud_mock/server.yaml
+cloud_mock/devices.json
+cloud_mock/configs.d/
+cloud_mock/certs/
+cloud_mock/served_config
+*.log
+
+# Temporary files
+*.tmp
+*.bak
+*~

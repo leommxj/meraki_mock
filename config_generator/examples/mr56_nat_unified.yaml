@@ -1,0 +1,59 @@
+# MR56 high-performance configuration: single SSID on both bands, NAT mode.
+#   - NAT mode (no_nat: false): the AP itself serves DHCP to wireless clients
+#     and NATs their traffic through its own wired IP. Use this when the
+#     upstream network must not see client MACs, or there is no DHCP server.
+#   - Client subnet: firmware default 10.128.128.0/8
+#       AP / router / DNS = 10.128.128.128
+#     To customize, set clients_ip/clients_mask below. WARNING: the mask
+#     prefix MUST be /8../16 (e.g. 255.0.0.0 or 255.255.0.0). A /24 mask
+#     (255.255.255.0) fails check_config_dependencies and resets the ENTIRE
+#     config to factory defaults.
+#   - 2.4 GHz ch1 HE40 + 5 GHz ch36 HE160, tx power 30 dBm.
+#   - SSH root access enabled, all Meraki cloud endpoints blocked.
+
+ssh:
+  public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPRudHvdzAErGHrjDxVz3GUJaP8GKNTyuvPBD84L1xlb pi@mr56"
+  root_access_list: pi@mr56
+  serial_access: true
+
+uplink:
+  dhcp: true
+  hostname: mr56local
+
+radios:
+  - channel: 1
+    width: 40
+    tx_power_dbm: 30
+    max_mode: 6            # 11GHE40PLUS
+    he_disabled: false
+  - channel: 36
+    width: 160
+    tx_power_dbm: 30
+    max_mode: 6            # 11AHE160
+    he_disabled: false
+
+vaps:
+  - ssid: mr56test-nat
+    passphrase: changeme123
+    wpa_wpa1_allowed: false   # pure WPA2-CCMP
+    no_nat: false             # NAT mode: AP serves DHCP (Click DHCPServerHash)
+    lan_isolation: false
+    hidden: false
+    enabled_wifi: [0, 1]
+    he_subfer_enabled: true
+    he_mubfer_enabled: true
+    he_ul_ofdma_enabled: true
+
+cloud_block:
+  block_ip: 127.0.0.1
+
+country: US
+claimed: true
+five_ghz_radio_enabled: true
+leave_config_local_alone: true
+
+# Optional custom NAT client subnet (leave unset to use 10.128.128.0/8).
+# clients_ip: 10.128.128.128
+# clients_mask: 255.0.0.0          # /8, MUST be /8../16
+# clients_gateway_ip: 10.128.128.126
+# clients_broadcast: 10.255.255.255

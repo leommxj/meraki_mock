@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Meraki Cloud Mock - login</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body{max-width:360px;margin:6rem auto;padding:0 1rem}
+form{display:flex;flex-direction:column;gap:.8rem}
+input,button{padding:.5rem;font:inherit}
+.err{color:#a00}
+</style>
+</head>
+<body>
+<h1>Meraki Cloud Mock</h1>
+<form method="post" action="/login">
+<label>Username <input name="username" autocomplete="username" required></label>
+<label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+<button type="submit">Log in</button>
+</form>
+__ERROR__
+</body>
+</html>

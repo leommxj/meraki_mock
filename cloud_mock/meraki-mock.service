@@ -1,0 +1,18 @@
+[Unit]
+Description=Meraki Cloud Mock
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/meraki_workspace/meraki_mock
+ExecStart=%h/.local/bin/uv run --locked --extra all python cloud_mock/server.py
+Environment=PYTHONUNBUFFERED=1
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=15
+UMask=0077
+
+[Install]
+WantedBy=default.target

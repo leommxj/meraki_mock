@@ -1,0 +1,49 @@
+# MR56 high-performance configuration: single SSID on both bands, bridge mode.
+#   - Bridge mode (no NAT, no AP-side DHCP): clients get DHCP from upstream.
+#   - 2.4 GHz ch1 HE40 + 5 GHz ch36 HE160, tx power 30 dBm
+#     (effective ~23 dBm on 2.4 GHz / ~26 dBm on 5 GHz; driver/board capped).
+#   - One SSID on both bands; clients pick the band themselves.
+#   - SSH root access enabled, all Meraki cloud endpoints blocked.
+
+ssh:
+  public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPRudHvdzAErGHrjDxVz3GUJaP8GKNTyuvPBD84L1xlb pi@mr56"
+  root_access_list: pi@mr56
+  serial_access: true
+
+uplink:
+  dhcp: true
+  hostname: mr56local
+
+radios:
+  # Channel 1/11 are the only 2.4 GHz primaries that reliably allow HT40/HE40
+  # on this firmware; channel 6 falls back to 20 MHz.
+  - channel: 1
+    width: 40
+    tx_power_dbm: 30
+    max_mode: 6            # 11GHE40PLUS
+    he_disabled: false
+  - channel: 36
+    width: 160
+    tx_power_dbm: 30
+    max_mode: 6            # 11AHE160
+    he_disabled: false
+
+vaps:
+  - ssid: mr56test
+    passphrase: changeme123
+    wpa_wpa1_allowed: false   # pure WPA2-CCMP
+    no_nat: true              # bridge mode
+    lan_isolation: false
+    hidden: false
+    enabled_wifi: [0, 1]      # unified SSID on both bands
+    he_subfer_enabled: true
+    he_mubfer_enabled: true
+    he_ul_ofdma_enabled: true
+
+cloud_block:
+  block_ip: 127.0.0.1
+
+country: US
+claimed: true
+five_ghz_radio_enabled: true
+leave_config_local_alone: true

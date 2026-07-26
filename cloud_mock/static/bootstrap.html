@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bootstrap config.local</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:3rem auto;padding:0 1rem;color:#222}
+form{display:flex;flex-direction:column;gap:.8rem;max-width:480px}
+input,button,select{padding:.5rem;font:inherit}
+button{align-self:start}
+.err{color:#a00}
+pre{background:#f4f4f4;padding:.6rem;overflow:auto;white-space:pre-wrap}
+</style></head>
+<body>
+<h1>Bootstrap: static policy config.local</h1>
+<p>Render the <em>address-independent</em> <code>/storage/config.local</code>
+policy layer: serial + SSH access lock (with your public key injected),
+<code>claimed</code>, fetch-path shaping and real-cloud/firmware blackholes.
+It cannot be overridden or pruned by any cloud config.</p>
+<p>Mock server addresses are <strong>not</strong> part of this file — they live
+in <code>/storage/config</code> (the served config). Edit that file via SSH or
+push <code>data/configs.d/served_config</code> (see <code>deploy.py</code>,
+which also verifies both files after writing).</p>
+<form method="post" action="/bootstrap">
+<label>SSH public key (required, for root access) <input name="ssh_key" required></label>
+<button type="submit">Generate preview</button>
+<button type="submit" formaction="/bootstrap/download">Download config.local</button>
+</form>
+__CONTENT__
+</body></html>
