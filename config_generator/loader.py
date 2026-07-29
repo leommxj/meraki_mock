@@ -22,7 +22,7 @@ def _load_raw(path: Path) -> Dict[str, Any]:
         try:
             import yaml
         except ImportError as exc:
-            raise RuntimeError("PyYAML is required for YAML configs: pip install pyyaml") from exc
+            raise RuntimeError("PyYAML is required for YAML configs: run uv sync") from exc
         return yaml.safe_load(text)
     if path.suffix == ".json":
         return json.loads(text)
@@ -33,7 +33,7 @@ def _load_raw(path: Path) -> Dict[str, Any]:
         try:
             import yaml
         except ImportError as exc:
-            raise RuntimeError("PyYAML is required for YAML configs: pip install pyyaml") from exc
+            raise RuntimeError("PyYAML is required for YAML configs: run uv sync") from exc
         return yaml.safe_load(text)
 
 

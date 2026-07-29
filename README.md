@@ -30,10 +30,14 @@ Key enabler for 5 GHz: `claimed: true` (cloud stays sinkholed).
 
 ## Utilities
 
-`utils/mr56_patch_storage_configlocal.py` patches `/storage/config.local`
-inside supported offline MR56 NAND/UBI dumps. It requires a complete, linear
-`storage` volume mapping and refuses sparse images. See `utils/README.md` for
-dependencies, limitations and usage.
+`utils/extract_meraki_firmware.py` is the single extraction entry point for
+MR56 full flash dumps and standalone MR42/MR56 firmware payloads.
+
+`utils/mr56_patch_storage_configlocal.py` patches `/storage/config.local` and
+`/storage/config` inside offline MR56 Qualcomm NANDC raw or main-only dumps.
+It supports the sparse `storage` layout found in real dumps by preserving the
+old volume as `storage.bak` and creating a small replacement volume. See `utils/README.md`
+for dependencies, safety checks and usage.
 
 ## Part 2: cloud mock
 
@@ -80,19 +84,15 @@ full `data/server.yaml` reference.
 
 ## Dependencies
 
-Core (config generator + cloud config/Web UI): Python 3.9+, `pyyaml`.
-
-Optional:
-
-- `grpcio` + `protobuf` — nextunnel gRPC
-
-Install all optional deps with `uv`:
+The repository uses one uv project and one `.venv` for the config generator,
+cloud mock, extractor, and patcher:
 
 ```bash
-uv sync --extra all
-# or
-uv pip install -e ".[all]"
+uv sync
 ```
+
+Offline firmware tools also require the system packages listed in
+`utils/README.md`.
 
 ## Tests
 

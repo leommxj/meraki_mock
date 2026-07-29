@@ -1,7 +1,8 @@
 # MR56 high-performance configuration: single SSID on both bands, NAT mode.
 #   - NAT mode (no_nat: false): the AP itself serves DHCP to wireless clients
 #     and NATs their traffic through its own wired IP. Use this when the
-#     upstream network must not see client MACs, or there is no DHCP server.
+#     upstream network must not see client MACs. A physical wired carrier and
+#     a valid uplink IP are still required for brain to enter gateway mode.
 #   - Client subnet: firmware default 10.128.128.0/8
 #       AP / router / DNS = 10.128.128.128
 #     To customize, set clients_ip/clients_mask below. WARNING: the mask

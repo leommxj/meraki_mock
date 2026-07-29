@@ -1,0 +1,51 @@
+# MR56 cloud-independent, wired-uplink dual-band NAT hotspot.
+# Change the SSID and passphrase before patching.
+# A physical wired0 carrier and a valid DHCP lease are required. Without an
+# Ethernet link, brain remains in scanwait and the AP does not operate as the
+# configured hotspot even though the radio/VAP keys below are present.
+
+valid_config true
+country US
+
+# Wired uplink receives its address by DHCP. brain requires both physical
+# carrier and valid uplink state before it enters gateway mode.
+static_wired_ip_enabled false
+disable_wired_dhcpd true
+dhcp_hostname mr56-hotspot
+
+# Conservative, broadly compatible radio settings.
+five_ghz_radio_enabled true
+default_channel_mon0 6
+channel_width_mon0 20
+is_auto_channel_mon0 false
+auto_channel_mon0 false
+tx_power_limit_wifi0 17
+max_mode_wifi0 4
+ax_he_disabled_wifi0 false
+default_channel_mon1 36
+channel_width_mon1 80
+is_auto_channel_mon1 false
+auto_channel_mon1 false
+tx_power_limit_wifi1 20
+max_mode_wifi1 5
+ax_he_disabled_wifi1 false
+site_survey_enabled false
+gw_local_channel_assignment false
+
+# One WPA2-PSK SSID on both radios. no_nat=false makes the AP provide DHCP
+# and NAT for wireless clients using the firmware's safe default client subnet.
+vap0:enabled true
+vap0:enabled_wifi0 true
+vap0:enabled_wifi1 true
+vap0:local_ssid MR56-Lab
+vap0:wpa_psk_enabled true
+vap0:wpa2_psk_only true
+vap0:wpa_wpa1_allowed false
+vap0:wpa_psk_passphrase changeme123
+vap0:no_nat_enabled false
+vap0:lan_isolation_enabled false
+vap0:hidden_ssid false
+vap0:vlan_tagging_enabled false
+
+# Do not add clients_* overrides here. A /24 clients_mask resets this firmware's
+# whole config; without overrides NAT uses its validated default subnet.

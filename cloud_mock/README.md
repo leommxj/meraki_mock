@@ -20,11 +20,11 @@ the AP cannot log in — and is gated by the per-device policy instead.
 
 ## Quick start
 
-Install dependencies (use `uv`, `pip`, or any venv):
+Install the repository's single uv environment:
 
 ```sh
 cd meraki_mock
-uv sync --extra all        # or: uv pip install -e ".[all]"
+uv sync
 ```
 
 Run the mock:

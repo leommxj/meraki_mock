@@ -29,7 +29,12 @@ cat /tmp/config.local | ssh -i workspace_keys/mr56_ssh root@192.168.222.110 \
 | `mr56_minimal.yaml` | NAT | `mr56test` (both bands) | Default first bring-up/debug profile; wired DHCP uplink plus AP DHCP/NAT |
 | `mr56_bridge_unified.yaml` | bridge | `mr56test` (both bands) | High performance, one SSID; clients pick the band |
 | `mr56_bridge_split.yaml` | bridge | `mr56test_24g` + `mr56test` | High performance, separate SSIDs per band (verified live) |
-| `mr56_nat_unified.yaml` | NAT | `mr56test-nat` (both bands) | AP serves DHCP + NAT; use when upstream must not see client MACs or there is no DHCP server |
+| `mr56_nat_unified.yaml` | NAT | `mr56test-nat` (both bands) | AP serves client DHCP + NAT; wired carrier and a valid uplink IP remain required |
+
+All profiles require a physical `wired0` carrier and a valid DHCP or static
+uplink state. Without carrier, `brain` stays in `scanwait`; the configured
+SSID and client DHCP/NAT do not enter normal gateway operation. Neither
+`claimed: true` nor a static wired IP bypasses this physical-link check.
 
 ## Bridge vs NAT (both verified against the Click data plane)
 
@@ -41,7 +46,9 @@ cat /tmp/config.local | ssh -i workspace_keys/mr56_ssh root@192.168.222.110 \
   kernel graph with proxy ARP/NDP.
 - **NAT (`no_nat: false`)**: the AP serves DHCP itself via the Click
   `DHCPServerHash` element and NATs client traffic through its wired IP.
-  Default client subnet is **10.128.128.0/8** (AP/router/DNS =
+  This client-side DHCP behavior still depends on `brain` first reaching
+  gateway mode through a valid wired uplink. Default client subnet is
+  **10.128.128.0/8** (AP/router/DNS =
   10.128.128.128). To customize, set `clients_ip` / `clients_mask`
   (optionally `clients_gateway_ip` / `clients_broadcast`).
 

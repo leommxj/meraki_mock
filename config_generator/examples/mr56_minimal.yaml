@@ -1,6 +1,8 @@
 # MR56 default bring-up / debug configuration.
-# Purpose: safe standalone setup for first connection and troubleshooting.
+# Purpose: safe cloud-independent setup for first connection and troubleshooting.
 #   - The wired uplink gets its own address by DHCP.
+#   - A physical wired carrier and valid DHCP lease are required; without
+#     them brain remains in scanwait and the hotspot does not operate normally.
 #   - NAT mode: the AP serves DHCP to wireless clients and NATs them through
 #     the wired uplink.
 #   - One SSID on both bands, conservative RF (HT20 / VHT80, moderate power).

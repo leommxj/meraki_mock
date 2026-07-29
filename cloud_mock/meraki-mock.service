@@ -6,7 +6,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/meraki_workspace/meraki_mock
-ExecStart=%h/.local/bin/uv run --locked --extra all python cloud_mock/server.py
+ExecStart=%h/.local/bin/uv run --locked python cloud_mock/server.py
 Environment=PYTHONUNBUFFERED=1
 Restart=on-failure
 RestartSec=3

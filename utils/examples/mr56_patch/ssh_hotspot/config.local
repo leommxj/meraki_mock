@@ -1,0 +1,52 @@
+# MR56 recovery/access policy using the previously verified pi@mr56 key.
+
+leave_config_local_alone true
+valid_config true
+local_config_enabled true
+
+# Required for normal AP lifecycle and reliable 5 GHz startup.
+claimed true
+
+# Serial recovery and root SSH access.
+serial_access_enabled true
+more_keys ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPRudHvdzAErGHrjDxVz3GUJaP8GKNTyuvPBD84L1xlb pi@mr56
+root_access_list pi@mr56
+
+# false means inbound SSH is allowed by the Click host/NAT firewall.
+firewall_host_ssh false
+firewall_inet_ssh false
+
+# Permanently disable every known Meraki config/firmware/tunnel path. These
+# settings live in config.local so a downloaded /storage/config cannot replace
+# or override them.
+gateway_only true
+srcr_disabled true
+srcr_wired0_mesh_enabled false
+srcr_wired1_mesh_enabled false
+srcr_wireless_mesh_enabled_r0 false
+srcr_wireless_mesh_enabled_r1 false
+nextunnel_enabled false
+nextunnel_server_addresses 127.0.0.1:443
+nextunnel_server_names localhost
+mtunnel_http_enabled false
+config_over_mtunnel false
+firmware_over_mtunnel false
+list_over_mtunnel false
+direct_443_endpoints_enabled false
+long_list_update_enabled false
+ntp_enabled false
+ipv6_disabled true
+
+secure_config_url http://127.0.0.1:7734/config/node?
+secure_config_direct_443_url http://127.0.0.1:7734/config/node?
+secure_config_direct_443_hostname 127.0.0.1
+secure_config_server_ip 127.0.0.1
+firmware_hostname_port 127.0.0.1:80
+firmware_secure_hostname_port 127.0.0.1:443
+firmware_secure_direct_443_url http://127.0.0.1/firmware
+config_fetch_dns_over_https_url http://127.0.0.1/dns-query
+config_fetch_dns_over_https_resolve false
+blocked_meraki_ip 127.0.0.1
+
+# Catch hard-coded real-cloud names, including MR56 nextunnel hosts.
+dns_a_records 127.0.0.1 config-2037.meraki.com, ::1 config-2037.meraki.com, 127.0.0.1 config-s.meraki.com, ::1 config-s.meraki.com, 127.0.0.1 doh.meraki.com, ::1 doh.meraki.com, 127.0.0.1 firmware.meraki.net, ::1 firmware.meraki.net, 127.0.0.1 firmware.meraki.com, ::1 firmware.meraki.com, 127.0.0.1 dashboard.meraki.com, ::1 dashboard.meraki.com, 127.0.0.1 account.meraki.com, ::1 account.meraki.com, 127.0.0.1 ap.meraki.com, ::1 ap.meraki.com, 127.0.0.1 setup.meraki.net, ::1 setup.meraki.net, 127.0.0.1 setup.meraki.com, ::1 setup.meraki.com, 127.0.0.1 my.meraki.net, ::1 my.meraki.net, 127.0.0.1 my.meraki.com, ::1 my.meraki.com, 127.0.0.1 gateway.meraki.net, ::1 gateway.meraki.net, 127.0.0.1 gateway.meraki.com, ::1 gateway.meraki.com, 127.0.0.1 gw.meraki.net, ::1 gw.meraki.net, 127.0.0.1 gw.meraki.com, ::1 gw.meraki.com, 127.0.0.1 mtunnel.meraki.com, ::1 mtunnel.meraki.com, 127.0.0.1 n1.meraki.com, ::1 n1.meraki.com, 127.0.0.1 spn1000.meraki.com, ::1 spn1000.meraki.com, 127.0.0.1 cnn.nt.meraki.cn, ::1 cnn.nt.meraki.cn, 127.0.0.1 cnw.nt.meraki.cn, ::1 cnw.nt.meraki.cn, 127.0.0.1 cne.nt.meraki.cn, ::1 cne.nt.meraki.cn, 127.0.0.1 cna.nt.meraki.cn, ::1 cna.nt.meraki.cn
