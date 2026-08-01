@@ -39,6 +39,11 @@ document.addEventListener('alpine:init', () => {
     ble: [],
     bleCols: [],
     uplinks: {},
+    captures: [],
+    lt: {tool: 'ping', running: false, hash: null, output: '', status: '',
+         args: {target: '', count: '4', server: '', interface: 'wired0',
+                port: '7752', duration: '3', parallel: '4',
+                device: 'apr1v1', radios: '1', tx: false, expression: ''}},
     tunnelEvents: [],
     polling: false,
     refreshQueued: false,
@@ -591,6 +596,96 @@ document.addEventListener('alpine:init', () => {
       return parts.join(' \u00b7 ');
     },
 
+    /* ---------- live tools ---------- */
+    async loadCaptures() {
+      this.captures = this.asArray(
+        await this.fetchJson('/api/captures').catch(() => []));
+    },
+
+    async deleteCapture(name) {
+      if (!confirm('delete ' + name + ' ?')) return;
+      const r = await fetch('/api/captures/' + encodeURIComponent(name),
+                            {method: 'DELETE'});
+      if (r.status === 401) { location.href = '/login'; return; }
+      await this.loadCaptures();
+    },
+
+    fmtBytes(n) {
+      const v = Number(n) || 0;
+      if (v < 1024) return v + ' B';
+      if (v < 1024 * 1024) return (v / 1024).toFixed(1) + ' KB';
+      return (v / 1048576).toFixed(1) + ' MB';
+    },
+
+    ltToolChanged() {
+      if (this.lt.tool === 'tcp_test' && !this.lt.args.target) {
+        this.lt.args.target = 'mock';
+      } else if (this.lt.tool !== 'tcp_test' && this.lt.args.target === 'mock') {
+        this.lt.args.target = '';
+      }
+    },
+
+    async ltRun() {
+      const mac = this.activeDevice;
+      if (!mac) { alert('Select a device first'); return; }
+      if (this.lt.running) return;
+      this.lt.running = true;
+      this.lt.hash = null;
+      this.lt.status = 'running\u2026';
+      this.lt.output = '';
+      try {
+        if (['pcap', 'airpcap'].includes(this.lt.tool)) {
+          const args = {...this.lt.args};
+          args.engine = this.lt.tool === 'airpcap' ? 'air' : 'interface';
+          const r = await this.fetchJson(
+            '/api/devices/' + encodeURIComponent(mac) + '/livetools/capture', {
+              method: 'POST',
+              headers: {'content-type': 'application/json'},
+              body: JSON.stringify({args})
+            });
+          this.lt.hash = r.session_hash || null;
+          this.lt.output = r.ok
+            ? ('saved: ' + r.file + '  (' + this.fmtBytes(r.size) +
+               (r.complete === false ? ', cut short' : '') + ')')
+            : ('capture failed: ' + (r.error || 'unknown'));
+          this.lt.status = r.elapsed != null ? r.elapsed + 's' : '';
+          await this.loadCaptures();
+          return;
+        }
+        const r = await this.fetchJson(
+          '/api/devices/' + encodeURIComponent(mac) + '/livetools/run', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({tool: this.lt.tool, args: this.lt.args})
+          });
+        this.lt.hash = r.session_hash || null;
+        this.lt.output = r.output || r.error || '(no output)';
+        this.lt.status = (r.complete === false ? 'cut by timeout \u00b7 ' : '') +
+          (r.elapsed != null ? r.elapsed + 's' : '');
+      } catch (e) {
+        this.lt.output = 'run failed: ' + (e.message || e);
+        this.lt.status = '';
+      } finally {
+        this.lt.running = false;
+      }
+    },
+
+    async ltStop() {
+      const mac = this.activeDevice;
+      if (!mac || !this.lt.hash) return;
+      try {
+        const r = await this.fetchJson(
+          '/api/devices/' + encodeURIComponent(mac) + '/livetools/stop', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({session_hash: this.lt.hash})
+          });
+        this.lt.status = r.message || '';
+      } catch (e) {
+        this.lt.status = 'stop failed';
+      }
+    },
+
     /* ---------- nextunnel ---------- */
     async loadNextunnel() {
       const mac = this.activeDevice;
@@ -609,6 +704,7 @@ document.addEventListener('alpine:init', () => {
       this.ntStale = !nt || !nt.enabled || (mac && !nt.session);
       this.dpStatus = dp;
       this.tunnelEvents = this.normalizeEvents(eventRows);
+      this.loadCaptures();
 
       if (mac) {
         this.msglog = {
@@ -704,14 +800,85 @@ document.addEventListener('alpine:init', () => {
 
       const readFile = path => this.rawTunnelGet(
         mac, '/read_file?file=' + encodeURIComponent(path));
-      const readFiles = async paths => {
-        const out = {};
-        for (const path of paths) out[path] = await readFile(path);
-        return out;
-      };
       const number = value => Number(String(value).trim());
 
+      // 增量渲染：数据落到 acc 即重绘，未到的项显示 …
+      const acc = {system: {}, zones: [], radios: [], wifi2Temp: null,
+                   power: {}, leds: {}, disk: null};
+      const g = (obj, key) => (obj && obj[key] !== undefined) ? obj[key] : '\u2026';
+      const fmt = value => Number.isFinite(value) ? value.toFixed(1) : 'n/a';
+      const hwmonBase = '/sys/class/hwmon/hwmon0/';
+      const ledBase = '/sys/class/leds/';
+      const render = () => {
+        const system = acc.system, power = acc.power, leds = acc.leds;
+        const mem = system['/proc/meminfo'] || '';
+        const memValue = key => {
+          const match = mem.match(new RegExp('^' + key + ':\\s+(\\d+)', 'm'));
+          return match ? Number(match[1]) : NaN;
+        };
+        const uptime = number((system['/proc/uptime'] || '0').split(/\s+/)[0]);
+        const curFreq = number(system['/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq']) / 1000;
+        const maxFreq = number(system['/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq']) / 1000;
+        const lines = [
+          'MR56 health via nextunnel',
+          'device: ' + mac,
+          '',
+          '[system]',
+          'uptime: ' + (system['/proc/uptime'] ? fmt(uptime / 3600) + ' h' : '\u2026'),
+          'loadavg: ' + g(system, '/proc/loadavg'),
+          'memory: ' + fmt(memValue('MemAvailable') / 1024) + ' MiB available / ' +
+            fmt(memValue('MemTotal') / 1024) + ' MiB total',
+          'cpu frequency: ' + fmt(curFreq) + ' / ' + fmt(maxFreq) + ' MHz',
+          'boot: reason=' + g(system, '/BOOT_REASON') +
+            ' last=' + g(system, '/LAST_BOOT_COUNT') +
+            ' current=' + g(system, '/storage/BOOT_COUNT'),
+          'wired0: ' + g(system, '/sys/class/net/wired0/speed') + ' Mb/s ' +
+            g(system, '/sys/class/net/wired0/duplex'),
+          '',
+          '[SoC thermal zones]'
+        ];
+        for (const zone of acc.zones) {
+          lines.push('thermal_zone' + zone.zone + ' (tsens_tz_sensor' +
+            zone.sensor + '): ' + zone.temp + ' C');
+        }
+        if (acc.zones.length < 12) lines.push('\u2026');
+        lines.push('', '[radio thermal]');
+        for (const radio of acc.radios) {
+          lines.push(radio.radio + ': ' + radio.temp + ' C, dc=' + radio.dc +
+            ', mode=' + radio.mode + ', off=' + radio.off +
+            ', thlvl=' + radio.thlvl);
+        }
+        if (acc.radios.length < 2) lines.push('\u2026');
+        lines.push('wifi2: ' + (acc.wifi2Temp == null ? '\u2026' : acc.wifi2Temp));
+        lines.push(
+          '',
+          '[power monitor]',
+          'device: ' + g(power, hwmonBase + 'name'),
+          'bus voltage: ' + fmt(number(power[hwmonBase + 'in1_input']) / 1000) + ' V',
+          'shunt voltage: ' + g(power, hwmonBase + 'in0_input') + ' mV',
+          'current: ' + g(power, hwmonBase + 'curr1_input') + ' mA',
+          'power: ' + fmt(number(power[hwmonBase + 'power1_input']) / 1000000) + ' W',
+          'power_source_is_adapter: ' + g(system, '/meraki_gpio/power_source_is_adapter'),
+          'poe_is_af: ' + g(system, '/meraki_gpio/poe_is_af'),
+          '',
+          '[LED software state]',
+          'orange=' + g(leds, ledBase + 'power:orange/brightness') +
+            ' white=' + g(leds, ledBase + 'power:white/brightness') +
+            ' blue=' + g(leds, ledBase + 'tricolor0:blue/brightness') +
+            ' green=' + g(leds, ledBase + 'tricolor0:green/brightness') +
+            ' red=' + g(leds, ledBase + 'tricolor0:red/brightness'),
+          '',
+          '[storage]',
+          acc.disk == null ? '\u2026' : acc.disk
+        );
+        return lines.join('\n');
+      };
+      const update = () => {
+        if (this.activeDevice === mac) this.rawOut = render();
+      };
+
       try {
+        update();
         const systemPaths = [
           '/proc/uptime',
           '/proc/loadavg',
@@ -726,121 +893,59 @@ document.addEventListener('alpine:init', () => {
           '/meraki_gpio/power_source_is_adapter',
           '/meraki_gpio/poe_is_af'
         ];
-        const system = await readFiles(systemPaths);
-
-        const zones = [];
+        for (const path of systemPaths) {
+          acc.system[path] = await readFile(path);
+          update();
+        }
         for (let i = 0; i < 12; i += 1) {
           const path = '/sys/class/thermal/thermal_zone' + i + '/temp';
-          zones.push({zone: i, sensor: i + 4, temp: number(await readFile(path))});
+          acc.zones.push({zone: i, sensor: i + 4,
+                          temp: number(await readFile(path))});
+          update();
         }
-
-        const radios = [];
         for (const radio of ['wifi0', 'wifi1']) {
           const base = '/sys/class/net/' + radio + '/thermal/';
-          const values = await readFiles([
-            base + 'temp', base + 'dc', base + 'mode',
-            base + 'off', base + 'thlvl'
-          ]);
-          radios.push({
+          const values = {};
+          for (const key of ['temp', 'dc', 'mode', 'off', 'thlvl']) {
+            values[key] = await readFile(base + key);
+            update();
+          }
+          acc.radios.push({
             radio,
-            temp: number(values[base + 'temp']),
-            dc: values[base + 'dc'],
-            mode: values[base + 'mode'],
-            off: values[base + 'off'],
-            thlvl: values[base + 'thlvl']
+            temp: number(values.temp),
+            dc: values.dc,
+            mode: values.mode,
+            off: values.off,
+            thlvl: values.thlvl
           });
+          update();
         }
-
-        let wifi2Temp = 'unavailable on this firmware';
         try {
-          wifi2Temp = (await readFile('/sys/class/net/wifi2/thermal/temp')) + ' C';
-        } catch (_) {}
-
-        const hwmonBase = '/sys/class/hwmon/hwmon0/';
-        const power = await readFiles([
-          hwmonBase + 'name',
-          hwmonBase + 'curr1_input',
-          hwmonBase + 'in0_input',
-          hwmonBase + 'in1_input',
-          hwmonBase + 'power1_input'
-        ]);
-
-        const ledBase = '/sys/class/leds/';
-        const leds = await readFiles([
-          ledBase + 'power:orange/brightness',
-          ledBase + 'power:white/brightness',
-          ledBase + 'tricolor0:blue/brightness',
-          ledBase + 'tricolor0:green/brightness',
-          ledBase + 'tricolor0:red/brightness'
-        ]);
-
-        let disk = 'unavailable';
-        try { disk = await this.rawTunnelGet(mac, '/df'); } catch (_) {}
-
-        const mem = system['/proc/meminfo'];
-        const memValue = key => {
-          const match = mem.match(new RegExp('^' + key + ':\\s+(\\d+)', 'm'));
-          return match ? Number(match[1]) : 0;
-        };
-        const uptime = number(system['/proc/uptime'].split(/\s+/)[0]);
-        const curFreq = number(system['/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq']) / 1000;
-        const maxFreq = number(system['/sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq']) / 1000;
-        const fmt = value => Number.isFinite(value) ? value.toFixed(1) : 'n/a';
-
-        const lines = [
-          'MR56 health via nextunnel',
-          'device: ' + mac,
-          '',
-          '[system]',
-          'uptime: ' + fmt(uptime / 3600) + ' h',
-          'loadavg: ' + system['/proc/loadavg'],
-          'memory: ' + fmt(memValue('MemAvailable') / 1024) + ' MiB available / ' +
-            fmt(memValue('MemTotal') / 1024) + ' MiB total',
-          'cpu frequency: ' + fmt(curFreq) + ' / ' + fmt(maxFreq) + ' MHz',
-          'boot: reason=' + system['/BOOT_REASON'] +
-            ' last=' + system['/LAST_BOOT_COUNT'] +
-            ' current=' + system['/storage/BOOT_COUNT'],
-          'wired0: ' + system['/sys/class/net/wired0/speed'] + ' Mb/s ' +
-            system['/sys/class/net/wired0/duplex'],
-          '',
-          '[SoC thermal zones]'
-        ];
-        for (const zone of zones) {
-          lines.push('thermal_zone' + zone.zone + ' (tsens_tz_sensor' +
-            zone.sensor + '): ' + zone.temp + ' C');
+          acc.wifi2Temp = (await readFile('/sys/class/net/wifi2/thermal/temp')) + ' C';
+        } catch (_) {
+          acc.wifi2Temp = 'unavailable on this firmware';
         }
-        lines.push('', '[radio thermal]');
-        for (const radio of radios) {
-          lines.push(radio.radio + ': ' + radio.temp + ' C, dc=' + radio.dc +
-            ', mode=' + radio.mode + ', off=' + radio.off +
-            ', thlvl=' + radio.thlvl);
+        update();
+        for (const key of ['name', 'curr1_input', 'in0_input', 'in1_input',
+                           'power1_input']) {
+          acc.power[hwmonBase + key] = await readFile(hwmonBase + key);
+          update();
         }
-        lines.push('wifi2: ' + wifi2Temp);
-        lines.push(
-          '',
-          '[power monitor]',
-          'device: ' + power[hwmonBase + 'name'],
-          'bus voltage: ' + fmt(number(power[hwmonBase + 'in1_input']) / 1000) + ' V',
-          'shunt voltage: ' + power[hwmonBase + 'in0_input'] + ' mV',
-          'current: ' + power[hwmonBase + 'curr1_input'] + ' mA',
-          'power: ' + fmt(number(power[hwmonBase + 'power1_input']) / 1000000) + ' W',
-          'power_source_is_adapter: ' + system['/meraki_gpio/power_source_is_adapter'],
-          'poe_is_af: ' + system['/meraki_gpio/poe_is_af'],
-          '',
-          '[LED software state]',
-          'orange=' + leds[ledBase + 'power:orange/brightness'] +
-            ' white=' + leds[ledBase + 'power:white/brightness'] +
-            ' blue=' + leds[ledBase + 'tricolor0:blue/brightness'] +
-            ' green=' + leds[ledBase + 'tricolor0:green/brightness'] +
-            ' red=' + leds[ledBase + 'tricolor0:red/brightness'],
-          '',
-          '[storage]',
-          disk
-        );
-        if (this.activeDevice === mac) this.rawOut = lines.join('\n');
+        for (const key of ['power:orange/brightness', 'power:white/brightness',
+                           'tricolor0:blue/brightness',
+                           'tricolor0:green/brightness',
+                           'tricolor0:red/brightness']) {
+          acc.leds[ledBase + key] = await readFile(ledBase + key);
+          update();
+        }
+        try { acc.disk = await this.rawTunnelGet(mac, '/df'); } catch (_) {
+          acc.disk = 'unavailable';
+        }
+        update();
       } catch (err) {
         if (this.activeDevice === mac) {
-          this.rawOut = 'health fetch failed: ' + (err.message || String(err));
+          this.rawOut = render() + '\n\nhealth fetch failed: ' +
+            (err.message || String(err));
         }
       } finally {
         this.rawBusy = false;

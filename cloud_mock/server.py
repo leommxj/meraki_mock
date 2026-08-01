@@ -191,6 +191,18 @@ def main():
             sys.stderr.write(f"WARNING: syslog receiver unavailable: {exc}\n")
             syslog_receiver = None
 
+    tcp_test_srv = None
+    if cfg.get("tcp_test_port"):
+        try:
+            from tcp_test_server import TcpTestServer
+            tcp_test_srv = TcpTestServer(port=cfg["tcp_test_port"],
+                                         bind=cfg["bind"], log=_dplog)
+            if not tcp_test_srv.start():
+                tcp_test_srv = None
+        except Exception as exc:
+            sys.stderr.write(f"WARNING: tcp_test server unavailable: {exc}\n")
+            tcp_test_srv = None
+
     # -- HTTP server(s): config channel (plain HTTP) + web UI (HTTP/TLS) -----
     http_kwargs = dict(
         configs=configs, devices=devices, sessions=sessions,
@@ -243,6 +255,8 @@ def main():
     print(f"eventlog: {'enabled' if eventlog else 'disabled'}")
     print(f"syslog receiver: "
           f"{'udp/' + str(cfg['events']['syslog_port']) if syslog_receiver else 'disabled'}")
+    print(f"tcp_test server: "
+          f"{'tcp/' + str(cfg['tcp_test_port']) if tcp_test_srv else 'disabled'}")
     print(f"wids tracker: {'enabled' if wids_tracker else 'disabled'}")
     print(f"clients tracker: {'enabled' if clients_tracker else 'disabled'}")
     if ca_path and os.path.isfile(ca_path):
@@ -262,6 +276,8 @@ def main():
                 poller.stop()
         if syslog_receiver:
             syslog_receiver.stop()
+        if tcp_test_srv:
+            tcp_test_srv.stop()
         if grpc_server:
             grpc_server.stop(2)
         ui_httpd.shutdown()

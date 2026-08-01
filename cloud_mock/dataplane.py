@@ -94,7 +94,13 @@ class TcpClient:
         self._emit = emit          # fn(packet_bytes)
         self._log = log            # fn(str)
         self._lock = threading.Lock()
+        self.on_sport = None       # fn(sport): fired once sport is chosen
         self.reset()
+
+    @property
+    def busy(self):
+        """True while an exchange holds this client."""
+        return self._lock.locked()
 
     def reset(self):
         self.state = "CLOSED"
@@ -121,10 +127,29 @@ class TcpClient:
     def get(self, src: bytes, dst: bytes, dport: int, path: str, host: str,
             timeout=10.0):
         """HTTP/1.1 GET, returns response body bytes or None."""
+        body, complete, _elapsed = self._xchg(src, dst, dport, path, host,
+                                              timeout)
+        return body if complete else None
+
+    def get_ex(self, src: bytes, dst: bytes, dport: int, path: str,
+               host: str, timeout=10.0):
+        """HTTP/1.1 GET, returns (body, complete, elapsed).
+
+        Unlike get(), a timeout still returns the partial body received so
+        far (complete=False) — used by live tools whose output streams
+        (tcpdump) and remains useful when cut short.
+        """
+        return self._xchg(src, dst, dport, path, host, timeout)
+
+    def _xchg(self, src: bytes, dst: bytes, dport: int, path: str,
+              host: str, timeout):
+        start = time.time()
         with self._lock:
             self.reset()
             self.src, self.dst, self.dport = src, dst, dport
             self.sport = random.randint(49152, 65535)
+            if self.on_sport:
+                self.on_sport(self.sport)
             self.seq = random.randint(0, 0x7FFFFFFF)
             self.state = "SYN_SENT"
             self._seg(_TCP_SYN)
@@ -132,18 +157,19 @@ class TcpClient:
             req = (f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
                    "Connection: close\r\n\r\n").encode()
             deadline = time.time() + timeout
+            complete = True
             while not self.done.wait(0.1):
                 if time.time() > deadline:
                     self._log(f"tcp timeout :{dport}{path}")
-                    self.reset()
-                    return None
+                    complete = False
+                    break
                 if self.state == "ESTAB" and req is not None:
                     self._seg(_TCP_PSH | _TCP_ACK, req)
                     self.seq += len(req)
                     req = None
             body = bytes(self.buf)
             self.reset()
-            return body
+            return body, complete, time.time() - start
 
     def handle(self, ip: dict):
         if self.state == "CLOSED":
@@ -201,12 +227,44 @@ class OverlayDataplane:
         self.on_udp_payload = on_udp_payload
         self._log = log or (lambda s: None)
         self._emit = None           # fn(Message)
-        self.tcp = TcpClient(self._emit_raw, self._log)
+        # overlay TCP connection pool: inbound segments are demuxed to
+        # the owning client by source port (O(1)); outbound exchanges
+        # acquire/release clients on demand, so long live-tool streams
+        # never starve pollers or stop requests
+        self._tcp_pool = {}            # sport -> TcpClient
+        self._tcp_pool_lock = threading.Lock()
+        self._tcp_pool_max = 8
         self.stats = {"rx": 0, "tx": 0, "icmp": 0, "udp": 0, "tcp": 0,
                       "other": 0}
         self.peer_addr = ""
 
-    # -- outbound --------------------------------------------------------
+    # -- overlay TCP pool -------------------------------------------------
+
+    def _tcp_acquire(self):
+        """Reserve a fresh TcpClient for one exchange (None if pooled out).
+
+        The client self-registers its random sport via the on_sport hook
+        once the exchange starts; callers must invoke _tcp_release().
+        """
+        with self._tcp_pool_lock:
+            # safety reaper: drop registrations whose exchange finished
+            for sport, cli in list(self._tcp_pool.items()):
+                if not cli.busy:
+                    del self._tcp_pool[sport]
+            if len(self._tcp_pool) >= self._tcp_pool_max:
+                return None
+            cli = TcpClient(self._emit_raw, self._log)
+            cli.on_sport = lambda sport, c=cli: self._tcp_register(sport, c)
+            return cli
+
+    def _tcp_register(self, sport, cli):
+        with self._tcp_pool_lock:
+            self._tcp_pool[sport] = cli
+
+    def _tcp_release(self, cli):
+        with self._tcp_pool_lock:
+            if self._tcp_pool.get(cli.sport) is cli:
+                del self._tcp_pool[cli.sport]
 
     def attach(self, emit):
         self._emit = emit
@@ -248,7 +306,12 @@ class OverlayDataplane:
             self._handle_icmp(ip)
         elif nh == NH_TCP:
             self.stats["tcp"] += 1
-            self.tcp.handle(ip)
+            seg = ip["payload"]
+            if len(seg) >= 4:
+                dport = struct.unpack("!H", seg[2:4])[0]
+                cli = self._tcp_pool.get(dport)
+                if cli is not None:
+                    cli.handle(ip)
         else:
             self.stats["other"] += 1
 
@@ -277,8 +340,34 @@ class OverlayDataplane:
     def http_get(self, path, peer_addr: str, dport=7749, timeout=10.0):
         if not peer_addr:
             return None
-        return self.tcp.get(self.our_addr, addr_bytes(peer_addr), dport,
-                            path, peer_addr, timeout)
+        cli = self._tcp_acquire()
+        if cli is None:
+            self._log("tcp pool exhausted")
+            return None
+        try:
+            body, complete, _elapsed = cli.get_ex(
+                self.our_addr, addr_bytes(peer_addr), dport, path,
+                peer_addr, timeout)
+            return body if complete else None
+        finally:
+            self._tcp_release(cli)
+
+    def http_get_ex(self, path, peer_addr: str, dport=7749, timeout=10.0,
+                    use_tcp2=False):
+        """Like http_get but returns (body, complete, elapsed) and keeps
+        partial bodies on timeout. use_tcp2 is deprecated and ignored:
+        the pool demuxes by source port, so every exchange is isolated."""
+        if not peer_addr:
+            return b"", False, 0.0
+        cli = self._tcp_acquire()
+        if cli is None:
+            self._log("tcp pool exhausted")
+            return b"", False, 0.0
+        try:
+            return cli.get_ex(self.our_addr, addr_bytes(peer_addr), dport,
+                              path, peer_addr, timeout)
+        finally:
+            self._tcp_release(cli)
 
     def status(self):
         s = dict(self.stats)

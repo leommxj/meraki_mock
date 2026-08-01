@@ -106,3 +106,7 @@ h4.radioh{grid-column:span 2;margin:.7rem 0 .1rem;padding-bottom:.2rem;border-bo
 .dim{color:#999;font-style:italic}
 .rfbox{border-top:1px dashed #ddd;padding-top:.5rem;margin-top:.5rem}
 .rfbox:first-of-type{border-top:none;margin-top:0;padding-top:0}
+
+/* live tools */
+.lt-num{width:4rem}
+.lt-out{max-height:40vh;overflow-y:auto;background:#0d1117;color:#c9d1d9;padding:.6rem .8rem;border-radius:6px;font-size:.8rem;white-space:pre-wrap;margin:.4rem 0}

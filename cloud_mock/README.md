@@ -360,9 +360,20 @@ Groups verified live on the MR56:
   `/read_file?file=`, `/cat`, `/df`, `/top`, `/grep`, `/tail`, `/md5sum`,
   `/sha1sum`
 - live tools: `/ping`, `/fping`, `/hping`, `/arping`, `/traceroute`,
-  `/click_mtr`, `/dns_lookup`, `/netcat`, `/tcp_test`, `/curl?url=`,
-  `/tcpdump?device=`, `/pcap_dump?device=` (sessions stopped via
-  `/command_stop?session=<hash>`), `/snmpwalk?host=`, `/eapol_test`, `/birdc`
+  `/click_mtr`, `/dns_lookup?dns_server=&domain=`, `/netcat`, `/tcp_test`
+  (throughput client), `/curl?url=`, `/tcpdump?device=&c=&session_hash=`
+  (slow path only — QCA NSS offload hides unicast flows),
+  `/pcap_dump?radios=&y=127&raw_pcap=1` (real 802.11 frames incl. data,
+  mirrored via the Click wireless_log pipeline onto the `wireless_log`
+  ToHost device; the mock's `/livetools/capture` API saves these to
+  `data/captures/`), sessions stopped via `/command_stop?session_hash=<h>`,
+  `/snmpwalk?host=`, `/eapol_test`, `/birdc`. The mock wraps these in a
+  Live Tools UI (Nextunnel tab) via `handlers/livetools.py`; the overlay
+  TCP pool demuxes by source port so long streams never starve pollers.
+  `tcp_test_server.py` is a standalone-capable test_tcp_server clone
+  (kernel zero-copy sendfile; `tcp_test_port` in server.yaml, 0 =
+  disable, `python3 tcp_test_server.py --port 7752` runs anywhere) so
+  `tcp_test` can target the mock itself for real AP <-> mock figures
 - wireless: `/ap_sensor?bssid=`, `/tams`, `/object_detections`
   (`/phy_test` returns 400 on MR56)
 - do not call: `/wipe_disk`, `/baykok` (signed commands), `/custom_dns`,

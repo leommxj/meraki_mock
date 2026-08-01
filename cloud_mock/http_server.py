@@ -27,6 +27,21 @@ MAX_REQUEST_BODY = 2 * 1024 * 1024
 
 # --------------------------------------------------------------------- helpers
 
+def _local_ip_towards(ip):
+    """Local IP this host uses to reach `ip` (UDP connect trick)."""
+    if not ip:
+        return None
+    import socket as _s
+    try:
+        s = _s.socket(_s.AF_INET, _s.SOCK_DGRAM)
+        s.connect((ip, 80))
+        local = s.getsockname()[0]
+        s.close()
+        return local
+    except OSError:
+        return None
+
+
 def _static_path(rel):
     return os.path.join(os.path.dirname(__file__), "static", rel)
 
@@ -164,6 +179,9 @@ class Handler(BaseHTTPRequestHandler):
             mac = unquote(seg[2])
             name = "/".join(seg[3:])
             return self._device_get(mac, name, url)
+        # /api/captures/<file>  (download)
+        if len(seg) == 3 and seg[1] == "captures":
+            return self._serve_capture_download(unquote(seg[2]))
         routes = {
             "devices": lambda: self._json(ctx.devices.list()),
             "config": lambda: self._json(ctx.configs.load()),
@@ -181,6 +199,7 @@ class Handler(BaseHTTPRequestHandler):
             "rf_environment": lambda: self._serve_rf_env(None),
             "ble": lambda: self._serve_ble(None),
             "uplink": lambda: self._serve_uplink(None),
+            "captures": lambda: self._serve_captures(),
             "server_info": lambda: self._json(ctx.server_info()),
         }
         name = "/".join(seg[1:])
@@ -188,6 +207,25 @@ class Handler(BaseHTTPRequestHandler):
         if fn:
             return fn()
         self._send(404, "not found")
+
+    def _delete_capture(self, name):
+        # path 校验：basename 去路径分量 + .pcap 后缀 + realpath 前缀检查
+        name = os.path.basename(name)
+        if not name.endswith(".pcap"):
+            return self._json({"error": "invalid name"}, code=400)
+        cdir = os.path.realpath(self._captures_dir())
+        fpath = os.path.realpath(os.path.join(cdir, name))
+        if fpath != os.path.join(cdir, name) or \
+           not fpath.startswith(cdir + os.sep):
+            return self._json({"error": "invalid name"}, code=400)
+        try:
+            os.remove(fpath)
+        except FileNotFoundError:
+            return self._json({"error": "not found"}, code=404)
+        except OSError as exc:
+            return self._json({"error": str(exc)}, code=500)
+        self.log_message("capture deleted: %s", name)
+        return self._json({"ok": True})
 
     def do_POST(self):
         url = urlparse(self.path)
@@ -245,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(404, "not found")
         if not self._require_auth(True):
             return
+        if len(seg) == 3 and seg[1] == "captures":
+            return self._delete_capture(unquote(seg[2]))
         if len(seg) == 3 and seg[1] == "devices":
             try:
                 existed = self._ctx().devices.remove(unquote(seg[2]))
@@ -419,6 +459,37 @@ class Handler(BaseHTTPRequestHandler):
                              d["serve_config"], d["accept_nextunnel"],
                              d["alias"])
             return self._json({"ok": True})
+        if name == "livetools/run":
+            sess = ctx.sessions.get(mac) if ctx.sessions else None
+            if not sess or not sess.dp:
+                return self._json({"error": "no dataplane session"},
+                                  code=404)
+            from handlers.livetools import run_tool
+            device_ip = (ctx.devices.find(mac) or {}).get("ip", "")
+            mock_ip = _local_ip_towards(device_ip) or \
+                self.connection.getsockname()[0]
+            result = run_tool(sess, str(data.get("tool", "")),
+                              data.get("args"), mock_ip=mock_ip)
+            return self._json(result)
+        if name == "livetools/stop":
+            sess = ctx.sessions.get(mac) if ctx.sessions else None
+            if not sess or not sess.dp:
+                return self._json({"error": "no dataplane session"},
+                                  code=404)
+            from handlers.livetools import stop_tool
+            ok, msg = stop_tool(sess, str(data.get("session_hash", "")))
+            return self._json({"ok": ok, "message": msg})
+        if name == "livetools/capture":
+            sess = ctx.sessions.get(mac) if ctx.sessions else None
+            if not sess or not sess.dp:
+                return self._json({"error": "no dataplane session"},
+                                  code=404)
+            from handlers.livetools import capture_pcap
+            base = os.path.dirname(ctx.settings_dict.get("devices_db",
+                                                         "data/devices.json"))
+            result = capture_pcap(sess, data.get("args"),
+                                  os.path.join(base, "captures"))
+            return self._json(result)
         if name == "ip_allowlist":
             if "allow" not in data:
                 return self._json({"error": "allow is required"}, code=400)
@@ -635,6 +706,45 @@ class Handler(BaseHTTPRequestHandler):
         if ctx.uplink:
             out = ctx.uplink.list(mac)
         self._json(out)
+
+    def _captures_dir(self):
+        ctx = self._ctx()
+        base = os.path.dirname(ctx.settings_dict.get("devices_db",
+                                                     "data/devices.json"))
+        return os.path.join(base, "captures")
+
+    def _serve_captures(self):
+        out = []
+        cdir = self._captures_dir()
+        try:
+            for name in os.listdir(cdir):
+                if not name.endswith(".pcap"):
+                    continue
+                st = os.stat(os.path.join(cdir, name))
+                out.append({"name": name, "size": st.st_size,
+                            "mtime": st.st_mtime})
+        except OSError:
+            pass
+        out.sort(key=lambda f: f["mtime"], reverse=True)
+        self._json(out)
+
+    def _serve_capture_download(self, name):
+        name = os.path.basename(name)
+        if not name.endswith(".pcap"):
+            return self._send(404, "not found")
+        fpath = os.path.join(self._captures_dir(), name)
+        try:
+            with open(fpath, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            return self._send(404, "not found")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/vnd.tcpdump.pcap")
+        self.send_header("Content-Disposition",
+                         f'attachment; filename="{name}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
     def _serve_msglog(self, mac):
         ctx = self._ctx()

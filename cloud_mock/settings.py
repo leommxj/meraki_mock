@@ -50,6 +50,7 @@ DEFAULTS = {
         "enabled": True,
         "syslog_port": 5514,
     },
+    "tcp_test_port": 7752,
     "poll_intervals": {
         "telemetry": 30,
         "clients": 30,
@@ -104,6 +105,12 @@ nextunnel:
 events:
   enabled: true
   syslog_port: 5514        # UDP port for AP-pushed syslog (0 = disable)
+
+# test_tcp_server-compatible throughput target (Live Tools tcp_test).
+# The AP's test_tcp_client connects here; the mock blasts data with
+# kernel zero-copy (sendfile). Optional: startup failures only log a
+# warning. 0 = disable. Can also run standalone: python3 tcp_test_server.py
+tcp_test_port: 7752
 
 poll_intervals:
   telemetry: 30
@@ -216,6 +223,7 @@ def load(path, allow_missing_auth=False):
         cfg["backoff"] = int(cfg["backoff"])
         cfg["nextunnel"]["grpc_port"] = int(cfg["nextunnel"]["grpc_port"])
         cfg["events"]["syslog_port"] = int(cfg["events"]["syslog_port"])
+        cfg["tcp_test_port"] = int(cfg["tcp_test_port"])
         for k in ("telemetry", "clients", "wids"):
             cfg["poll_intervals"][k] = float(cfg["poll_intervals"][k])
         cfg["tls"] = _as_bool(cfg["tls"], "tls", path)

@@ -273,8 +273,8 @@
 </section>
 
 <section class="tab" :class="{'active': tab==='wireless'}" id="tab_wireless">
-  <section class="blk" id="blk_radio">
-    <h2 class="blk-h">Radio status (actual, from driver)</h2>
+  <section class="blk" id="blk_radio" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Radio status (actual, from driver)</h2>
     <div class="blk-b">
       <div class="dev-cards">
         <template x-for="r in radioStatus" :key="r.ap + r.radio">
@@ -294,8 +294,8 @@
     </div>
   </section>
 
-  <section class="blk" id="blk_clients">
-    <h2 class="blk-h">Current clients</h2>
+  <section class="blk" id="blk_clients" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Current clients</h2>
     <div class="blk-b">
       <div class="scrollbox">
         <table id="clients">
@@ -322,8 +322,8 @@
     </div>
   </section>
 
-  <section class="blk" id="blk_health">
-    <h2 class="blk-h">Wireless health</h2>
+  <section class="blk" id="blk_health" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Wireless health</h2>
     <div class="blk-b">
       <div class="dev-cards">
         <div class="dcard"><span class="num" x-text="health.clients_alerting"></span><span class="lbl">clients alerting</span></div>
@@ -368,8 +368,8 @@
     </div>
   </section>
 
-  <section class="blk" id="blk_rfenv">
-    <h2 class="blk-h">RF environment</h2>
+  <section class="blk" id="blk_rfenv" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">RF environment</h2>
     <div class="blk-b">
       <template x-for="r in rfEnv" :key="r.ap + r.radio">
         <div class="rfbox">
@@ -390,8 +390,8 @@
     </div>
   </section>
 
-  <section class="blk" id="blk_ble">
-    <h2 class="blk-h">Bluetooth LE beacons</h2>
+  <section class="blk" id="blk_ble" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Bluetooth LE beacons</h2>
     <div class="blk-b">
       <div class="scrollbox">
         <table id="ble">
@@ -411,8 +411,8 @@
     </div>
   </section>
 
-  <section class="blk" id="blk_wids">
-    <h2 class="blk-h">WIDS / WIPS</h2>
+  <section class="blk" id="blk_wids" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">WIDS / WIPS</h2>
     <div class="blk-b">
       <h3>Nearby APs (proberesp, passive airspace view)</h3>
       <div class="scrollbox">
@@ -490,8 +490,8 @@
     <div class="blk-b" x-show="open"><pre x-text="dpStatus ? JSON.stringify(dpStatus, null, 2) : 'disabled'"></pre></div>
   </section>
 
-  <section class="blk" id="blk_tevents">
-    <h2 class="blk-h">Events (event_log via tunnel)</h2>
+  <section class="blk" id="blk_tevents" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Events (event_log via tunnel)</h2>
     <div class="blk-b">
       <div class="scrollbox">
         <table id="tevents">
@@ -542,6 +542,79 @@
     </div>
   </section>
 
+  <section class="blk" id="blk_livetools" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Live tools</h2>
+    <div class="blk-b">
+      <p class="ops" style="flex-wrap:wrap">
+        <label>tool
+          <select x-model="lt.tool" @change="ltToolChanged()">
+            <option value="ping">ping</option>
+            <option value="traceroute">traceroute</option>
+            <option value="dns">dns lookup</option>
+            <option value="tcp_test">throughput (tcp_test)</option>
+            <option value="tcpdump">packet capture (text)</option>
+            <option value="pcap">packet capture (pcap file)</option>
+            <option value="airpcap">air capture (pcap file)</option>
+          </select>
+        </label>
+        <label x-show="['ping','traceroute','mtr','tcp_test'].includes(lt.tool)">target <input x-model="lt.args.target" :placeholder="lt.tool === 'tcp_test' ? 'empty = mock (built-in), or IP' : 'hostname or IP'"></label>
+        <label x-show="lt.tool === 'dns'">dns server <input x-model="lt.args.server" placeholder="DNS server IP"></label>
+        <label x-show="lt.tool === 'dns'">domain <input x-model="lt.args.target" placeholder="example.com"></label>
+        <label x-show="lt.tool === 'ping'">count <input type="number" min="1" max="20" x-model="lt.args.count" class="lt-num"></label>
+        <label x-show="lt.tool === 'mtr'">interface <input x-model="lt.args.interface" placeholder="wired0" class="lt-num" style="width:6rem"></label>
+        <label x-show="lt.tool === 'tcp_test'">port <input x-model="lt.args.port" class="lt-num" style="width:5rem"></label>
+        <label x-show="lt.tool === 'tcp_test'">secs <input type="number" min="1" max="10" x-model="lt.args.duration" class="lt-num"></label>
+        <label x-show="lt.tool === 'tcp_test'">parallel <input type="number" min="1" max="16" x-model="lt.args.parallel" class="lt-num"></label>
+        <label x-show="['tcpdump','pcap'].includes(lt.tool)">device
+          <select x-model="lt.args.device">
+            <option>apr1v1</option>
+            <option>apr0v0</option>
+            <option>wired0</option>
+            <option>mon1</option>
+            <option>mon2</option>
+          </select>
+        </label>
+        <label x-show="lt.tool === 'airpcap'">radio
+          <select x-model="lt.args.radios">
+            <option value="1">radio1 (5 GHz)</option>
+            <option value="0">radio0 (2.4 GHz)</option>
+            <option value="0,1">both</option>
+          </select>
+        </label>
+        <label x-show="['tcpdump','pcap','airpcap'].includes(lt.tool)">pkts <input type="number" min="1" max="500" x-model="lt.args.count" class="lt-num" style="width:5rem"></label>
+        <label x-show="['tcpdump','pcap','airpcap'].includes(lt.tool)">secs <input type="number" min="5" max="600" x-model="lt.args.duration" class="lt-num" style="width:5rem"></label>
+        <label x-show="['tcpdump','pcap','airpcap'].includes(lt.tool)">filter <input x-model="lt.args.expression" placeholder="host 1.2.3.4 (optional)" style="width:12rem"></label>
+        <label x-show="lt.tool === 'airpcap'" style="flex-direction:row;align-items:center;gap:.3rem">include TX <input type="checkbox" x-model="lt.args.tx"></label>
+        <button class="mini" @click="ltRun()" :disabled="lt.running" x-text="lt.running ? 'running…' : 'Run'"></button>
+        <button class="mini" x-show="lt.running && lt.hash" @click="ltStop()">Stop</button>
+        <span class="status" x-text="lt.status"></span>
+      </p>
+      <pre class="lt-out" x-show="lt.output" x-text="lt.output"></pre>
+      <div x-show="captures.length" style="margin-top:.5rem">
+        <h3>Saved captures <button class="mini" @click="loadCaptures()">refresh</button></h3>
+        <div class="scrollbox">
+          <table id="captures">
+            <thead><tr><th>file</th><th>size</th><th></th></tr></thead>
+            <tbody>
+              <template x-for="f in captures" :key="f.name">
+                <tr>
+                  <td x-text="f.name"></td>
+                  <td x-text="fmtBytes(f.size)"></td>
+                  <td><a :href="'/api/captures/' + encodeURIComponent(f.name)" :download="f.name">download</a> &middot; <a href="#" @click.prevent="deleteCapture(f.name)">delete</a></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="dim" x-show="lt.tool === 'tcpdump'">capture runs on the AP; mon0/mon1/mon2 deliver no packets on MR56 — use a VAP (apr1v1) or wired0. Long captures can be stopped early; pcap download not yet supported.</p>
+      <p class="dim" x-show="lt.tool === 'pcap'">interface capture sees only the slow path (broadcast/control): unicast flows are NSS-offloaded and invisible to tcpdump. For real 802.11 data frames use air capture.</p>
+      <p class="dim" x-show="lt.tool === 'airpcap'">radiotap capture from the Click wireless_log pipeline (Dashboard's capture path): mirrors all 802.11 frames of the selected radio(s), decrypted, with raw-IP payloads. include TX passes tx_capture=1, but this driver lacks tx_monitor (error -22) — TX data frames do not appear on MR56.</p>
+      <p class="dim" x-show="lt.tool === 'tcp_test'">throughput probe against a test_tcp_server. The mock runs a compatible server on port 7752 — target "mock" (default) measures the real AP ↔ mock path; any Meraki device on the LAN also serves :7751.</p>
+      <p class="dim" x-show="lt.tool === 'mtr'">mtr currently fails on this firmware: the AP reports "can't open /click/livetool_traceroute/stats_xml" (click element missing in axe-29/30).</p>
+    </div>
+  </section>
+
   <section class="blk closed" id="blk_raw" x-data="{open: false}" :class="{'closed': !open}">
     <h2 class="blk-h" @click="open = !open">Raw tunnel console (debug)</h2>
     <div class="blk-b" x-show="open">
@@ -565,8 +638,8 @@
 </section>
 
 <section class="tab" :class="{'active': tab==='syslog'}" id="tab_syslog">
-  <section class="blk" id="blk_events">
-    <h2 class="blk-h">Syslog (AP &rarr; UDP push)</h2>
+  <section class="blk" id="blk_events" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Syslog (AP &rarr; UDP push)</h2>
     <div class="blk-b">
       <div class="scrollbox">
         <table id="events">

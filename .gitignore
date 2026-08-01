@@ -20,6 +20,7 @@ cloud_mock/data/devices.json
 cloud_mock/data/certs/
 cloud_mock/data/logs/
 cloud_mock/data/keys/
+cloud_mock/data/captures/
 cloud_mock/data/configs.d/*
 !cloud_mock/data/configs.d/served_config.example
 
