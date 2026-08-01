@@ -4,18 +4,18 @@
 Periodically pulls every connected AP's Click tables through the overlay
 tunnel and merges them into a per-device, per-client view:
 
-- `client_ip_table/dump_xml`        : ip, hostname, vap, port, 802.11 caps
-- `association_table/cur_assoc_list_xml` : live associations (band/chan)
-- `rssi_tracker/list`               : per-MAC latest RSSI
+- `client_ip_table/dump_xml`             : ip, hostname, vap, port, 802.11 caps
+- `association_table/cur_assoc_list_xml` : live associations (band/chan,
+                                           assoc_time, auth, bw estimate)
+- `rssi_tracker/list`                    : per-MAC latest RSSI
 
 All traffic goes via the overlay dataplane; failures are logged, never
 fatal to other mock components or other devices.
 """
 
-import threading
 import xml.etree.ElementTree as ET
 
-from telemetry import http_unchunk
+from .base import BasePoller
 
 
 def _parse_client_dump(text):
@@ -49,7 +49,11 @@ def _parse_client_dump(text):
 
 
 def _parse_assoc_list(text):
-    """association_table/cur_assoc_list_xml -> {mac: {band, chan, assoc_time}}"""
+    """association_table/cur_assoc_list_xml -> {mac: {band, chan, ...}}
+
+    bw_median/bw_avg are the AP's bandwidth estimates in Mbps; they stay
+    -1 until the estimator has seen enough traffic (rendered as "–").
+    """
     out = {}
     try:
         start = text.find("<assoc_list>")
@@ -60,13 +64,18 @@ def _parse_assoc_list(text):
             mac = e.get("mac")
             if not mac:
                 continue
-            out[mac] = {
+            row = {
                 "band": e.get("band", ""),
                 "chan": e.get("chan", ""),
                 "vap": e.get("vap", ""),
                 "assoc_time": e.get("assoc_time", ""),
                 "auth": e.get("completed_auth", ""),
             }
+            for k in ("bw_median", "bw_avg"):
+                v = e.get(k, "-1")
+                if v not in ("", "-1"):
+                    row[k] = v
+            out[mac] = row
     except Exception:
         pass
     return out
@@ -97,47 +106,20 @@ def _parse_rssi_table(text):
     return {mac: v[1] for mac, v in out.items()}
 
 
-class ClientsTracker:
+class ClientsTracker(BasePoller):
+    NAME = "clients"
+
     def __init__(self, sessions, interval=30.0, log=None):
-        self._sessions = sessions    # SessionManager
-        self.interval = interval
-        self._log = log or (lambda s: None)
-        self._stop = threading.Event()
-        self._thread = None
-        self._lock = threading.Lock()
+        super().__init__(sessions, interval=interval, log=log)
         self._clients = {}           # ap_mac -> {client_mac: {...}}
-        self.stats = {"polls": 0, "errors": 0}
-
-    def start(self):
-        if self._thread is None:
-            self._thread = threading.Thread(target=self._run, daemon=True)
-            self._thread.start()
-
-    def stop(self):
-        self._stop.set()
-
-    def _run(self):
-        while not self._stop.wait(self.interval):
-            for sess in self._sessions.active():
-                try:
-                    self.poll_device(sess)
-                except Exception as exc:
-                    self.stats["errors"] += 1
-                    self._log(f"clients poll error ({sess.mac}): {exc}")
-
-    @staticmethod
-    def _get(sess, handler):
-        body = sess.dp.http_get(f"/click_read?handler={handler}",
-                                sess.peer_addr, timeout=15)
-        return http_unchunk(body) if body else ""
 
     def poll_device(self, sess):
-        if not sess.dp or not sess.peer_addr:
+        if not self._ready(sess):
             return
-        dump = _parse_client_dump(self._get(sess, "client_ip_table/dump_xml"))
+        dump = _parse_client_dump(self._click(sess, "client_ip_table/dump_xml"))
         assoc = _parse_assoc_list(
-            self._get(sess, "association_table/cur_assoc_list_xml"))
-        rssi = _parse_rssi_table(self._get(sess, "rssi_tracker/list"))
+            self._click(sess, "association_table/cur_assoc_list_xml"))
+        rssi = _parse_rssi_table(self._click(sess, "rssi_tracker/list"))
         self.stats["polls"] += 1
         merged = {}
         for mac, d in dump.items():

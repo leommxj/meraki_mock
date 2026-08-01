@@ -2,22 +2,23 @@
 """WIDS telemetry: pulls every connected AP's Click WIDS trackers through
 the overlay tunnel and merges them into dashboard-style views.
 
-Data sources (all via `/click_read` on the AP's evhttpd):
-- `mon1_decap/proberesp_tracker/list` : nearby APs (rogue AP candidates)
-- `mon1_decap/probereq_tracker/list`  : nearby probing devices
-- `mon1_decap/promisc_client_tracker/list` : unassociated/rogue clients
+Data sources (all via `/click_read` on the AP's evhttpd, both client
+radios mon0 = 2.4 GHz and mon1 = 5 GHz):
+- `proberesp_tracker/list`    : nearby APs (the passive airspace view —
+                                Meraki's own AirMarshal pipeline source)
+- `probereq_tracker/list`     : nearby probing devices
+- `promisc_client_tracker/list` : unassociated/rogue clients
 
 Failures are logged, never fatal to the rest of the mock or other devices.
 """
 
-import threading
-
-from telemetry import http_unchunk
+from . import RADIOS
+from .base import BasePoller
 
 TRACKERS = {
-    "rogue_aps": "mon1_decap/proberesp_tracker/list",
-    "probing_devices": "mon1_decap/probereq_tracker/list",
-    "rogue_clients": "mon1_decap/promisc_client_tracker/list",
+    "rogue_aps": "mon{n}_decap/proberesp_tracker/list",
+    "probing_devices": "mon{n}_decap/probereq_tracker/list",
+    "rogue_clients": "mon{n}_decap/promisc_client_tracker/list",
 }
 
 
@@ -59,46 +60,23 @@ def _parse_table(text):
     return rows
 
 
-class WidsTracker:
+class WidsTracker(BasePoller):
+    NAME = "wids"
+
     def __init__(self, sessions, interval=60.0, log=None):
-        self._sessions = sessions    # SessionManager
-        self.interval = interval
-        self._log = log or (lambda s: None)
-        self._stop = threading.Event()
-        self._thread = None
-        self._lock = threading.Lock()
+        super().__init__(sessions, interval=interval, log=log)
         self._data = {}              # ap_mac -> {name: [rows]}
-        self.stats = {"polls": 0, "errors": 0}
-
-    def start(self):
-        if self._thread is None:
-            self._thread = threading.Thread(target=self._run, daemon=True)
-            self._thread.start()
-
-    def stop(self):
-        self._stop.set()
-
-    def _run(self):
-        while not self._stop.wait(self.interval):
-            for sess in self._sessions.active():
-                try:
-                    self.poll_device(sess)
-                except Exception as exc:
-                    self.stats["errors"] += 1
-                    self._log(f"wids poll error ({sess.mac}): {exc}")
-
-    @staticmethod
-    def _get(sess, handler):
-        body = sess.dp.http_get(f"/click_read?handler={handler}",
-                                sess.peer_addr, timeout=15)
-        return http_unchunk(body) if body else ""
 
     def poll_device(self, sess):
-        if not sess.dp or not sess.peer_addr:
+        if not self._ready(sess):
             return
         data = {}
         for name, handler in TRACKERS.items():
-            data[name] = _parse_table(self._get(sess, handler))
+            rows = []
+            for n in RADIOS:
+                rows += _parse_table(
+                    self._click(sess, handler.format(n=n)))
+            data[name] = rows
         with self._lock:
             self._data[sess.mac] = data
             self.stats["polls"] += 1

@@ -33,6 +33,12 @@ document.addEventListener('alpine:init', () => {
     dpStatus: null,
     clients: [],
     wids: {rogue_aps: [], probing_devices: [], rogue_clients: []},
+    radioStatus: [],
+    health: {clients: [], alerts: [], clients_alerting: 0},
+    rfEnv: [],
+    ble: [],
+    bleCols: [],
+    uplinks: {},
     tunnelEvents: [],
     polling: false,
     refreshQueued: false,
@@ -89,7 +95,7 @@ document.addEventListener('alpine:init', () => {
     /* ---------- init ---------- */
     init() {
       const hash = location.hash.replace(/^#\//, '');
-      const valid = ['overview', 'devices', 'config', 'nextunnel', 'syslog'];
+      const valid = ['overview', 'devices', 'config', 'wireless', 'nextunnel', 'syslog'];
       if (valid.includes(hash)) this.tab = hash;
       this.activeDevice = '';
       this.queueRefresh(true, true);
@@ -148,7 +154,7 @@ document.addEventListener('alpine:init', () => {
 
     /* ---------- tabs / refresh ---------- */
     setTab(name) {
-      const valid = ['overview', 'devices', 'config', 'nextunnel', 'syslog'];
+      const valid = ['overview', 'devices', 'config', 'wireless', 'nextunnel', 'syslog'];
       if (!valid.includes(name)) name = 'overview';
       this.tab = name;
       if (name === 'config') {
@@ -163,6 +169,7 @@ document.addEventListener('alpine:init', () => {
       if (this.tab === 'overview') return this.loadOverview();
       if (this.tab === 'devices') return;
       if (this.tab === 'config') return this.loadConfig();
+      if (this.tab === 'wireless') return this.loadWireless();
       if (this.tab === 'nextunnel') return this.loadNextunnel();
       if (this.tab === 'syslog') return this.loadSyslog();
     },
@@ -202,7 +209,13 @@ document.addEventListener('alpine:init', () => {
 
     /* ---------- devices ---------- */
     async refreshDevices() {
-      this.devs = this.asArray(await this.fetchJson('/api/devices'));
+      const [devs, uplinks] = await Promise.all([
+        this.fetchJson('/api/devices'),
+        this.fetchJson('/api/uplink').catch(() => [])
+      ]);
+      this.devs = this.asArray(devs);
+      this.uplinks = {};
+      for (const u of this.asArray(uplinks)) this.uplinks[u.ap] = u;
       for (const d of this.devs) {
         if (this.aliases[d.mac] === undefined) this.aliases[d.mac] = d.alias || '';
         if (this.allowlists[d.mac] === undefined) this.allowlists[d.mac] = (d.ip_allowlist || []).join(', ');
@@ -508,32 +521,93 @@ document.addEventListener('alpine:init', () => {
       this.configDirty = true;
     },
 
-    /* ---------- nextunnel ---------- */
-    async loadNextunnel() {
+    /* ---------- wireless ---------- */
+    async loadWireless() {
       const mac = this.activeDevice;
       const url = name => mac
         ? '/api/devices/' + encodeURIComponent(mac) + '/' + name
         : '/api/' + name;
-      const [nt, dp, clientRows, wids, eventRows, ml] = await Promise.all([
-        this.fetchJson(url('nextunnel')).catch(() => null),
-        this.fetchJson(url('tunnel')).catch(() => null),
+      const [clientRows, wids, radio, health, rfenv, bleRows] = await Promise.all([
         this.fetchJson(url('clients')).catch(() => []),
         this.fetchJson(url('wids')).catch(() => null),
-        this.fetchJson(url('tunnel_events')).catch(() => []),
-        mac ? this.fetchJson(url('msglog')).catch(() => null) : Promise.resolve(null)
+        this.fetchJson(url('radio_status')).catch(() => []),
+        this.fetchJson(url('wireless_health')).catch(() => null),
+        this.fetchJson(url('rf_environment')).catch(() => []),
+        this.fetchJson(url('ble')).catch(() => [])
       ]);
-      if (this.activeDevice !== mac || this.tab !== 'nextunnel') return;
+      if (this.activeDevice !== mac || this.tab !== 'wireless') return;
 
       const withAp = row => ({...row, ap: row.ap || row.ap_mac || mac || ''});
-      this.ntStatus = nt;
-      this.ntStale = !nt || !nt.enabled || (mac && !nt.session);
-      this.dpStatus = dp;
       this.clients = this.asArray(clientRows).map(withAp);
       this.wids = {
         rogue_aps: this.asArray(wids && wids.rogue_aps).map(withAp),
         probing_devices: this.asArray(wids && wids.probing_devices).map(withAp),
         rogue_clients: this.asArray(wids && wids.rogue_clients).map(withAp)
       };
+      this.radioStatus = this.asArray(radio).map(withAp);
+      this.health = health || {clients: [], alerts: [], clients_alerting: 0};
+      this.rfEnv = this.asArray(rfenv).map(withAp);
+      this.ble = this.asArray(bleRows).map(withAp);
+      const cols = new Set();
+      for (const b of this.ble) {
+        Object.keys(b).forEach(k => {
+          if (k !== 'ap' && k !== 'type') cols.add(k);
+        });
+      }
+      this.bleCols = [...cols];
+    },
+
+    fmtDuration(s) {
+      const n = parseInt(s, 10);
+      if (!Number.isFinite(n)) return s || '';
+      if (n < 60) return n + 's';
+      if (n < 3600) return Math.floor(n / 60) + 'm' + (n % 60 ? (n % 60) + 's' : '');
+      const h = Math.floor(n / 3600);
+      const m = Math.round((n % 3600) / 60);
+      if (h < 24) return h + 'h' + (m ? m + 'm' : '');
+      return Math.floor(h / 24) + 'd' + (h % 24 ? (h % 24) + 'h' : '');
+    },
+
+    fmtSecs(v) {
+      if (v === null || v === undefined) return '\u2013';
+      return v < 10 ? v.toFixed(2) : String(Math.round(v));
+    },
+
+    topUtil(list) {
+      return this.asArray(list).slice()
+        .sort((a, b) => b.utilization - a.utilization).slice(0, 8);
+    },
+
+    uplinkSummary(mac) {
+      const u = this.uplinks[mac];
+      if (!u) return '';
+      const parts = [
+        'uplink ' + (u.iface || 'wired0') + ': ' +
+          (u.speed || '?') + ' Mbps ' + (u.duplex || ''),
+        'LLDP PoE ' + (u.lldp_poe_alloc || '0') + ' W'
+      ];
+      if (u.lldp_upoe_capable === 'true') parts.push('UPOE');
+      if (u.lldp_bt_capable === 'true') parts.push('802.3bt');
+      return parts.join(' \u00b7 ');
+    },
+
+    /* ---------- nextunnel ---------- */
+    async loadNextunnel() {
+      const mac = this.activeDevice;
+      const url = name => mac
+        ? '/api/devices/' + encodeURIComponent(mac) + '/' + name
+        : '/api/' + name;
+      const [nt, dp, eventRows, ml] = await Promise.all([
+        this.fetchJson(url('nextunnel')).catch(() => null),
+        this.fetchJson(url('tunnel')).catch(() => null),
+        this.fetchJson(url('tunnel_events')).catch(() => []),
+        mac ? this.fetchJson(url('msglog')).catch(() => null) : Promise.resolve(null)
+      ]);
+      if (this.activeDevice !== mac || this.tab !== 'nextunnel') return;
+
+      this.ntStatus = nt;
+      this.ntStale = !nt || !nt.enabled || (mac && !nt.session);
+      this.dpStatus = dp;
       this.tunnelEvents = this.normalizeEvents(eventRows);
 
       if (mac) {

@@ -42,6 +42,7 @@
   <a href="#/overview" @click.prevent="setTab('overview')" :class="{'active': tab==='overview'}">Overview</a>
   <a href="#/devices" @click.prevent="setTab('devices')" :class="{'active': tab==='devices'}">Devices</a>
   <a href="#/config" @click.prevent="setTab('config')" :class="{'active': tab==='config'}">Config</a>
+  <a href="#/wireless" @click.prevent="setTab('wireless')" :class="{'active': tab==='wireless'}">Wireless</a>
   <a href="#/nextunnel" @click.prevent="setTab('nextunnel')" :class="{'active': tab==='nextunnel'}">Nextunnel</a>
   <a href="#/syslog" @click.prevent="setTab('syslog')" :class="{'active': tab==='syslog'}">Syslog</a>
 </nav>
@@ -87,6 +88,9 @@
                     <div class="ops">
                       <label>IP allowlist: <input x-model="allowlists[d.mac]" @blur="saveAllowlist(d.mac)"></label>
                       <button class="mini" @click="removeDevice(d.mac)">remove device</button>
+                    </div>
+                    <div class="ops" x-show="uplinks[d.mac]">
+                      <span class="status" x-text="uplinkSummary(d.mac)"></span>
                     </div>
                   </td>
                 </tr>
@@ -268,17 +272,26 @@
   </section>
 </section>
 
-<section class="tab" :class="{'active': tab==='nextunnel'}" id="tab_nextunnel">
-  <div x-show="ntStale" class="err" style="margin:.5rem 0">nextunnel stale / disabled</div>
-
-  <section class="blk" id="blk_nt" x-data="{open: true}" :class="{'closed': !open}">
-    <h2 class="blk-h" @click="open = !open">nextunnel status</h2>
-    <div class="blk-b" x-show="open"><pre x-text="ntStatus ? JSON.stringify(ntStatus, null, 2) : 'disconnected'"></pre></div>
-  </section>
-
-  <section class="blk" id="blk_dp" x-data="{open: true}" :class="{'closed': !open}">
-    <h2 class="blk-h" @click="open = !open">Overlay dataplane</h2>
-    <div class="blk-b" x-show="open"><pre x-text="dpStatus ? JSON.stringify(dpStatus, null, 2) : 'disabled'"></pre></div>
+<section class="tab" :class="{'active': tab==='wireless'}" id="tab_wireless">
+  <section class="blk" id="blk_radio">
+    <h2 class="blk-h">Radio status (actual, from driver)</h2>
+    <div class="blk-b">
+      <div class="dev-cards">
+        <template x-for="r in radioStatus" :key="r.ap + r.radio">
+          <div class="dcard rcard">
+            <div class="rtitle"><span x-text="r.radio + ' · ' + (r.band === '5' ? '5 GHz' : r.band === '2' ? '2.4 GHz' : r.band)"></span>
+              <span class="wbadge" :class="'w' + (r.width || '')" x-text="(r.width || '?') + ' MHz'"></span></div>
+            <div class="rrow">channel <b x-text="r.channel || '?'"></b> · clients <b x-text="r.assoc || '0'"></b> · DFS NOL <b x-text="r.dfs_nol"></b></div>
+            <div class="rrow">utilization <b x-text="r.utilization == null ? '?' : r.utilization + '%'"></b></div>
+            <div class="ubar"><div class="ubar-f" :style="{width: Math.min(100, r.utilization || 0) + '%'}"></div></div>
+            <div class="rrow">tx <b x-text="r.tx.tx"></b> · fail <b x-text="r.tx.fail"></b> · retries <b x-text="r.tx.retries"></b></div>
+            <div class="rrow">power cfg <b x-text="(r.power_cfg_dbm || '?') + ' dBm'"></b> · reg <b x-text="r.reg_limit_dbm == null ? '?' : r.reg_limit_dbm + ' dBm'"></b> · drv cap <b x-text="r.driver_cap_dbm == null ? '?' : r.driver_cap_dbm + ' dBm'"></b></div>
+            <div class="rap" x-text="r.ap"></div>
+          </div>
+        </template>
+      </div>
+      <p x-show="!radioStatus.length">no radio data yet (needs a connected AP)</p>
+    </div>
   </section>
 
   <section class="blk" id="blk_clients">
@@ -286,7 +299,7 @@
     <div class="blk-b">
       <div class="scrollbox">
         <table id="clients">
-          <thead><tr><th>AP</th><th>MAC</th><th>IP</th><th>Hostname</th><th>VAP</th><th>Band</th><th>Chan</th><th>RSSI</th><th>Caps</th><th>Assoc(s)</th></tr></thead>
+          <thead><tr><th>AP</th><th>MAC</th><th>IP</th><th>Hostname</th><th>VAP</th><th>Band/Chan</th><th>RSSI</th><th>Caps</th><th>BW est</th><th>Assoc</th></tr></thead>
           <tbody>
             <template x-for="c in clients" :key="(c.ap||'') + c.mac + (c.vap||'')">
               <tr>
@@ -295,11 +308,11 @@
                 <td x-text="c.ip || ''"></td>
                 <td x-text="c.hostname || ''"></td>
                 <td x-text="c.vap || ''"></td>
-                <td x-text="c.band || ''"></td>
-                <td x-text="c.chan || ''"></td>
+                <td x-text="(c.band || '') + (c.chan ? '/' + c.chan : '')"></td>
                 <td x-text="c.rssi || ''"></td>
                 <td x-text="c.caps || ''"></td>
-                <td x-text="c.assoc_time || ''"></td>
+                <td x-text="c.bw_median ? c.bw_median + '/' + (c.bw_avg || '?') + ' Mbps' : '\u2013'"></td>
+                <td x-text="fmtDuration(c.assoc_time) + (c.auth && c.auth !== 'true' ? ' \u26a0' : '')"></td>
               </tr>
             </template>
             <tr x-show="!clients.length"><td colspan="10">no clients</td></tr>
@@ -309,10 +322,99 @@
     </div>
   </section>
 
+  <section class="blk" id="blk_health">
+    <h2 class="blk-h">Wireless health</h2>
+    <div class="blk-b">
+      <div class="dev-cards">
+        <div class="dcard"><span class="num" x-text="health.clients_alerting"></span><span class="lbl">clients alerting</span></div>
+        <div class="dcard"><span class="num" x-text="health.clients.length"></span><span class="lbl">clients timed</span></div>
+      </div>
+      <h3>Post-association stage timing</h3>
+      <div class="scrollbox">
+        <table id="htiming">
+          <thead><tr><th>AP</th><th>MAC</th><th>ARP (s)</th><th>DHCP (s)</th><th>DNS (s)</th></tr></thead>
+          <tbody>
+            <template x-for="h in health.clients" :key="h.ap + h.mac">
+              <tr>
+                <td x-text="h.ap"></td>
+                <td x-text="h.mac"></td>
+                <td x-text="fmtSecs(h.time_to_arp)"></td>
+                <td x-text="fmtSecs(h.time_to_dhcp)" :class="{'warn': (h.time_to_dhcp || 0) > 5}"></td>
+                <td x-text="fmtSecs(h.time_to_dns)" :class="{'warn': (h.time_to_dns || 0) > 5}"></td>
+              </tr>
+            </template>
+            <tr x-show="!health.clients.length"><td colspan="5">no data</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Active alerts</h3>
+      <div class="scrollbox">
+        <table id="halerts">
+          <thead><tr><th>AP</th><th>MAC</th><th>VAP</th><th>Alert</th><th>Associated</th></tr></thead>
+          <tbody>
+            <template x-for="a in health.alerts" :key="a.ap + a.mac + a.type">
+              <tr>
+                <td x-text="a.ap"></td>
+                <td x-text="a.mac"></td>
+                <td x-text="a.vap"></td>
+                <td class="warn" x-text="a.type"></td>
+                <td x-text="a.associated"></td>
+              </tr>
+            </template>
+            <tr x-show="!health.alerts.length"><td colspan="5">none</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="blk_rfenv">
+    <h2 class="blk-h">RF environment</h2>
+    <div class="blk-b">
+      <template x-for="r in rfEnv" :key="r.ap + r.radio">
+        <div class="rfbox">
+          <h3 x-text="r.radio + ' · ' + r.band + '  (' + r.ap + ') — channel utilization'"></h3>
+          <div class="uchans">
+            <template x-for="u in topUtil(r.channel_utilization)" :key="u.channel">
+              <div class="uchan">
+                <span class="uchan-l" x-text="'ch ' + u.channel"></span>
+                <div class="ubar ubar-w"><div class="ubar-f" :style="{width: Math.min(100, u.utilization) + '%'}"></div></div>
+                <span class="uchan-v" x-text="u.utilization + '%'"></span>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+      <p class="dim">driver-measured channel load; nearby APs are in the WIDS section below (passive proberesp pipeline)</p>
+      <p x-show="!rfEnv.length">no RF data yet</p>
+    </div>
+  </section>
+
+  <section class="blk" id="blk_ble">
+    <h2 class="blk-h">Bluetooth LE beacons</h2>
+    <div class="blk-b">
+      <div class="scrollbox">
+        <table id="ble">
+          <thead><tr><th>AP</th><th>Type</th><template x-for="col in bleCols" :key="col"><th x-text="col"></th></template></tr></thead>
+          <tbody>
+            <template x-for="(b, i) in ble" :key="b.ap + (b.mac || b.uuid || i)">
+              <tr>
+                <td x-text="b.ap || ''"></td>
+                <td x-text="b.type || ''"></td>
+                <template x-for="col in bleCols" :key="col"><td x-text="b[col] || ''"></td></template>
+              </tr>
+            </template>
+            <tr x-show="!ble.length"><td :colspan="2 + bleCols.length">no BLE beacons heard</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <section class="blk" id="blk_wids">
     <h2 class="blk-h">WIDS / WIPS</h2>
     <div class="blk-b">
-      <h3>Possible rogue APs (proberesp)</h3>
+      <h3>Nearby APs (proberesp, passive airspace view)</h3>
       <div class="scrollbox">
         <table id="rogue_aps">
           <thead><tr><th>AP</th><th>SSID</th><th>MAC/BSSID</th><th>Band</th><th>Chan</th><th>Mode</th><th>Auth</th><th>RSSI</th></tr></thead>
@@ -372,6 +474,20 @@
         </table>
       </div>
     </div>
+  </section>
+</section>
+
+<section class="tab" :class="{'active': tab==='nextunnel'}" id="tab_nextunnel">
+  <div x-show="ntStale" class="err" style="margin:.5rem 0">nextunnel stale / disabled</div>
+
+  <section class="blk" id="blk_nt" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">nextunnel status</h2>
+    <div class="blk-b" x-show="open"><pre x-text="ntStatus ? JSON.stringify(ntStatus, null, 2) : 'disconnected'"></pre></div>
+  </section>
+
+  <section class="blk" id="blk_dp" x-data="{open: true}" :class="{'closed': !open}">
+    <h2 class="blk-h" @click="open = !open">Overlay dataplane</h2>
+    <div class="blk-b" x-show="open"><pre x-text="dpStatus ? JSON.stringify(dpStatus, null, 2) : 'disabled'"></pre></div>
   </section>
 
   <section class="blk" id="blk_tevents">

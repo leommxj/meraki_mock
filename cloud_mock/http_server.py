@@ -176,6 +176,11 @@ class Handler(BaseHTTPRequestHandler):
             "tunnel_events": lambda: self._serve_tunnel_events(None),
             "clients": lambda: self._serve_clients(None),
             "wids": lambda: self._serve_wids(None),
+            "radio_status": lambda: self._serve_radio_status(None),
+            "wireless_health": lambda: self._serve_wireless_health(None),
+            "rf_environment": lambda: self._serve_rf_env(None),
+            "ble": lambda: self._serve_ble(None),
+            "uplink": lambda: self._serve_uplink(None),
             "server_info": lambda: self._json(ctx.server_info()),
         }
         name = "/".join(seg[1:])
@@ -367,6 +372,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._serve_clients(mac)
         if name == "wids":
             return self._serve_wids(mac)
+        if name == "radio_status":
+            return self._serve_radio_status(mac)
+        if name == "wireless_health":
+            return self._serve_wireless_health(mac)
+        if name == "rf_environment":
+            return self._serve_rf_env(mac)
+        if name == "ble":
+            return self._serve_ble(mac)
+        if name == "uplink":
+            return self._serve_uplink(mac)
         if name == "nextunnel":
             sess = ctx.sessions.get(mac) if ctx.sessions else None
             return self._json({"enabled": ctx.sessions is not None,
@@ -579,6 +594,48 @@ class Handler(BaseHTTPRequestHandler):
             out = ctx.wids_tracker.list(mac)
         self._json(out)
 
+    def _serve_radio_status(self, mac):
+        ctx = self._ctx()
+        rows = ctx.radio_status.list(mac) if ctx.radio_status else []
+        # annotate each radio with the CONFIGURED power limit for contrast
+        # with the driver's regulatory/board caps collected by the poller
+        for row in rows:
+            try:
+                cfg = ctx.configs.load(row["ap"])["cfg"]
+            except Exception:
+                cfg = {}
+            row["power_cfg_dbm"] = cfg.get(
+                "tx_power_limit_wifi" + row["radio"][-1], "")
+        self._json(rows)
+
+    def _serve_wireless_health(self, mac):
+        ctx = self._ctx()
+        out = {"clients": [], "alerts": [], "clients_alerting": 0}
+        if ctx.wireless_health:
+            out = ctx.wireless_health.list(mac)
+        self._json(out)
+
+    def _serve_rf_env(self, mac):
+        ctx = self._ctx()
+        out = []
+        if ctx.rf_env:
+            out = ctx.rf_env.list(mac)
+        self._json(out)
+
+    def _serve_ble(self, mac):
+        ctx = self._ctx()
+        out = []
+        if ctx.ble_tracker:
+            out = ctx.ble_tracker.list(mac)
+        self._json(out)
+
+    def _serve_uplink(self, mac):
+        ctx = self._ctx()
+        out = []
+        if ctx.uplink:
+            out = ctx.uplink.list(mac)
+        self._json(out)
+
     def _serve_msglog(self, mac):
         ctx = self._ctx()
         sess = ctx.sessions.get(mac) if ctx.sessions else None
@@ -668,7 +725,9 @@ def make_http_server(bind, port, *, configs, devices, sessions=None,
                      backoff=0, web_enabled=True,
                      eventlog=None, clients_tracker=None,
                      wids_tracker=None, syslog_receiver=None,
-                     tunnel_eventlog=None):
+                     tunnel_eventlog=None, radio_status=None,
+                     wireless_health=None, rf_env=None,
+                     ble_tracker=None, uplink=None):
     httpd = ThreadingHTTPServer((bind, port), Handler)
     httpd.ctx = _Ctx(
         configs=configs, devices=devices, sessions=sessions,
@@ -677,5 +736,7 @@ def make_http_server(bind, port, *, configs, devices, sessions=None,
         eventlog=eventlog, clients_tracker=clients_tracker,
         wids_tracker=wids_tracker, syslog_receiver=syslog_receiver,
         tunnel_eventlog=tunnel_eventlog,
+        radio_status=radio_status, wireless_health=wireless_health,
+        rf_env=rf_env, ble_tracker=ble_tracker, uplink=uplink,
     )
     return httpd

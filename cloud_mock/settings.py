@@ -54,6 +54,11 @@ DEFAULTS = {
         "telemetry": 30,
         "clients": 30,
         "wids": 60,
+        "radio_status": 30,
+        "wireless_health": 30,
+        "rf_env": 60,
+        "ble": 60,
+        "uplink": 60,
     },
 }
 
@@ -104,6 +109,11 @@ poll_intervals:
   telemetry: 30
   clients: 30
   wids: 60
+  radio_status: 30
+  wireless_health: 30
+  rf_env: 60
+  ble: 60
+  uplink: 60
 """
 
 

@@ -52,7 +52,7 @@ h3.grp{background:#455a74;color:#fff;font-size:1rem}
 h3.grp::after{color:#dde}
 
 /* scroll tables */
-.scrollbox{max-height:280px;overflow-y:auto;border:1px solid #e0e0e0}
+.scrollbox{max-height:60vh;overflow-y:auto;border:1px solid #e0e0e0}
 .scrollbox table{margin:0}
 .scrollbox thead th{position:sticky;top:0;background:#f4f4f4;z-index:1}
 
@@ -88,3 +88,21 @@ h4.radioh{grid-column:span 2;margin:.7rem 0 .1rem;padding-bottom:.2rem;border-bo
 .vapsec .vapfields{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
 .vapidx{width:4.5rem;margin-left:.3rem}
 
+
+/* wireless tab: radio status cards + utilization bars */
+.wbadge{border:1px solid #bbb;border-radius:4px;padding:0 .4rem;font-size:.8rem;background:#eee}
+.wbadge.w160{background:#cdeccd;border-color:#7ab877;font-weight:600}
+.wbadge.w80{background:#e7f0fa}
+.ubar{height:8px;background:#eee;border-radius:4px;overflow:hidden;margin:.25rem 0 .5rem}
+.ubar-f{height:100%;background:#7ab877}
+.ubar-w{flex:1;margin:0 .4rem}
+.uchan{display:flex;align-items:center;margin:.15rem 0}
+.uchan-l{width:4rem;font-size:.85rem}
+.uchan-v{width:3.5rem;text-align:right;font-size:.85rem}
+.rcard .rtitle{display:flex;justify-content:space-between;font-weight:600;margin-bottom:.3rem}
+.rcard .rrow{font-size:.85rem;color:#333;margin:.1rem 0}
+.rcard .rap{font-size:.75rem;color:#999;margin-top:.3rem}
+.warn{color:#c00;font-weight:600}
+.dim{color:#999;font-style:italic}
+.rfbox{border-top:1px dashed #ddd;padding-top:.5rem;margin-top:.5rem}
+.rfbox:first-of-type{border-top:none;margin-top:0;padding-top:0}

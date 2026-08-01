@@ -320,9 +320,56 @@ overlay dataplane (`dataplane.py`, no kernel TUN needed):
   keep containment `false` — deauthing neighbors must always be a
   conscious choice.
 
+### Device-data pollers (`handlers/` package)
+
+All tunnel-based device-state pollers live in `cloud_mock/handlers/`,
+built on a shared `BasePoller` (`base.py`: polling loop, per-device
+error isolation, `_click()`/`_read()` fetch helpers). The device-side
+paths consumed are declared once in `handlers/__init__.py` (`CLICK` /
+`PROC` / `SYS`), verified on the MR56. Current pollers:
+
+- `events.py` — event_log via tunnel (see above)
+- `clients.py` — current wireless clients (+ assoc bw estimate)
+- `wids.py` — WIDS trackers (see above)
+- `radio_status.py` — actual per-radio channel/width/utilization/txstats/
+  DFS-NOL/power caps (`/api/radio_status`; configured power merged at the
+  API layer)
+- `wireless_health.py` — post-association stage timing (ARP/DHCP/DNS)
+  and active client alerts (`/api/wireless_health`)
+- `rf_environment.py` — per-channel utilization table + neighbor BSS
+  scan results (`/api/rf_environment`)
+- `ble.py` — BLE ibeacon/eddystone tables (`/api/ble`)
+- `uplink.py` — wired0 link speed/duplex + LLDP/CDP PoE negotiation
+  (`/api/uplink`)
+
+All of the above also have per-device variants under
+`/api/devices/<mac>/<name>`. The web UI shows them in the Wireless tab
+(uplink appears in the expanded device row on the Devices tab).
+
 Nextunnel and pushed Syslog are optional. Tunnel-based telemetry, clients
 and WIDS polling run only when Nextunnel sessions/dataplanes are available;
 config distribution and the web UI continue without them.
+
+### evhttpd endpoint surface (Dashboard live tools)
+
+Every Dashboard-style device endpoint is reachable through the tunnel via
+`/api/tunnel/http_get?mac=<ap>&path=<evhttpd URI>` (device port 7749).
+Groups verified live on the MR56:
+
+- state: `/click_read?handler=<clickfs path>` (nested paths ok),
+  `/read_file?file=`, `/cat`, `/df`, `/top`, `/grep`, `/tail`, `/md5sum`,
+  `/sha1sum`
+- live tools: `/ping`, `/fping`, `/hping`, `/arping`, `/traceroute`,
+  `/click_mtr`, `/dns_lookup`, `/netcat`, `/tcp_test`, `/curl?url=`,
+  `/tcpdump?device=`, `/pcap_dump?device=` (sessions stopped via
+  `/command_stop?session=<hash>`), `/snmpwalk?host=`, `/eapol_test`, `/birdc`
+- wireless: `/ap_sensor?bssid=`, `/tams`, `/object_detections`
+  (`/phy_test` returns 400 on MR56)
+- do not call: `/wipe_disk`, `/baykok` (signed commands), `/custom_dns`,
+  `/snakecmd`, `/test_mdio`
+
+The full probed list with sample outputs is in
+`../../docs/mr56_device_notes.md` ("Cloud-facing service surface").
 
 ## HTTPS mode
 

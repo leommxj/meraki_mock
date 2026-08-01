@@ -121,7 +121,7 @@ def main():
     telemetry = None
     if sessions and nt["dataplane"] and tunnel_eventlog:
         try:
-            from telemetry import TelemetryPoller
+            from handlers.events import TelemetryPoller
             telemetry = TelemetryPoller(
                 sessions, tunnel_eventlog, interval=intervals["telemetry"],
                 log=_dplog)
@@ -132,7 +132,7 @@ def main():
     clients_tracker = None
     if sessions and nt["dataplane"]:
         try:
-            from clients import ClientsTracker
+            from handlers.clients import ClientsTracker
             clients_tracker = ClientsTracker(
                 sessions, interval=intervals["clients"], log=_dplog)
             clients_tracker.start()
@@ -142,12 +142,41 @@ def main():
     wids_tracker = None
     if sessions and nt["dataplane"]:
         try:
-            from wids import WidsTracker
+            from handlers.wids import WidsTracker
             wids_tracker = WidsTracker(
                 sessions, interval=intervals["wids"], log=_dplog)
             wids_tracker.start()
         except Exception as exc:
             sys.stderr.write(f"WARNING: wids tracker unavailable: {exc}\n")
+
+    def _start_poller(attr, cls_path, interval):
+        """Optional poller: import, instantiate, start; warn-only on failure."""
+        if not (sessions and nt["dataplane"]):
+            return None
+        try:
+            import importlib
+            mod_name, cls_name = cls_path.rsplit(".", 1)
+            cls = getattr(importlib.import_module(mod_name), cls_name)
+            poller = cls(sessions, interval=interval, log=_dplog)
+            poller.start()
+            return poller
+        except Exception as exc:
+            sys.stderr.write(f"WARNING: {attr} poller unavailable: {exc}\n")
+            return None
+
+    radio_status = _start_poller(
+        "radio_status", "handlers.radio_status.RadioStatusPoller",
+        intervals.get("radio_status", 30))
+    wireless_health = _start_poller(
+        "wireless_health", "handlers.wireless_health.WirelessHealthPoller",
+        intervals.get("wireless_health", 30))
+    rf_env = _start_poller(
+        "rf_env", "handlers.rf_environment.RfEnvironmentPoller",
+        intervals.get("rf_env", 60))
+    ble_tracker = _start_poller(
+        "ble", "handlers.ble.BleTracker", intervals.get("ble", 60))
+    uplink = _start_poller(
+        "uplink", "handlers.uplink.UplinkPoller", intervals.get("uplink", 60))
 
     syslog_receiver = None
     if eventlog and cfg["events"]["syslog_port"]:
@@ -170,6 +199,8 @@ def main():
         eventlog=eventlog, tunnel_eventlog=tunnel_eventlog,
         clients_tracker=clients_tracker,
         wids_tracker=wids_tracker, syslog_receiver=syslog_receiver,
+        radio_status=radio_status, wireless_health=wireless_health,
+        rf_env=rf_env, ble_tracker=ble_tracker, uplink=uplink,
     )
     plain_httpd = None
     if cfg["tls"]:
@@ -224,7 +255,9 @@ def main():
     except KeyboardInterrupt:
         print("\nshutting down")
     finally:
-        for poller in (telemetry, clients_tracker, wids_tracker):
+        for poller in (telemetry, clients_tracker, wids_tracker,
+                       radio_status, wireless_health, rf_env,
+                       ble_tracker, uplink):
             if poller:
                 poller.stop()
         if syslog_receiver:
