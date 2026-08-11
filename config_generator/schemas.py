@@ -113,6 +113,9 @@ class Mr56Config:
     claimed: bool = True
     five_ghz_radio_enabled: bool = True
     leave_config_local_alone: bool = True
+    # Suppress meraki_watchdog reboots via containerman injection that
+    # creates /tmp/reboot_dangerous on every boot.
+    anti_reboot: bool = False
     # NAT-mode client subnet. Only relevant when a VAP has no_nat=False
     # (AP runs DHCP + NAT). If unset, the firmware defaults to
     # 10.128.128.128/8 (AP/router/DNS = 10.128.128.128).

@@ -144,8 +144,8 @@ def load(path: Path) -> Mr56Config:
     _reject_unknown(raw, {
         "ssh", "uplink", "radios", "vaps", "cloud_block", "country",
         "reg_domain", "claimed", "five_ghz_radio_enabled",
-        "leave_config_local_alone", "clients_ip", "clients_mask",
-        "clients_gateway_ip", "clients_broadcast"
+        "leave_config_local_alone", "anti_reboot", "clients_ip",
+        "clients_mask", "clients_gateway_ip", "clients_broadcast"
     }, "top-level")
     if "ssh" not in raw:
         raise ValueError("ssh section is required")
@@ -166,6 +166,7 @@ def load(path: Path) -> Mr56Config:
             raw, "five_ghz_radio_enabled", True, "top-level"),
         leave_config_local_alone=_boolean(
             raw, "leave_config_local_alone", True, "top-level"),
+        anti_reboot=_boolean(raw, "anti_reboot", False, "top-level"),
         clients_ip=raw.get("clients_ip"),
         clients_mask=raw.get("clients_mask"),
         clients_gateway_ip=raw.get("clients_gateway_ip"),

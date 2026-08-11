@@ -338,6 +338,9 @@ class ConfigStore:
          None),
         ("nextunnel_enabled", "sysbase", "Use mock cloud nextunnel",
          "bool", None, None),
+        ("anti_reboot", "sysbase",
+         "Suppress watchdog reboots (/tmp/reboot_dangerous)", "bool", None,
+         None),
         ("inject_cert_enabled", "sysbase", "Inject CA on boot",
          "bool", None, None),
         ("inject_cert_addr", "sysbase", "gRPC advertise addr",
@@ -384,7 +387,7 @@ class ConfigStore:
 
     # Keys that are mock-tool extensions or controlled by the mock.
     MOCK_KEYS = frozenset(
-        ("nextunnel_enabled",) +
+        ("nextunnel_enabled", "anti_reboot") +
         tuple(k for k, *_ in FIELDS if k.startswith("inject_cert_"))
     )
 
@@ -676,7 +679,8 @@ class ConfigStore:
             payload_lines = payloads.make_inject_cert_lines(
                 cert_pem, steer["address"], steer["backend name"],
                 steer["backend IPv6"], extra_commands=self._extra_commands,
-                inject_ca=inject_ca and bool(cert_pem))
+                inject_ca=inject_ca and bool(cert_pem),
+                anti_reboot=mock_params.get("anti_reboot") == "true")
             out.append(PAYLOAD_BEGIN)
             out.extend(payload_lines)
             out.append(PAYLOAD_END)

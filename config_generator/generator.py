@@ -37,6 +37,8 @@ class ConfigRenderer:
         self._blank()
         self._dns_sinkhole()
         self._blank()
+        self._anti_reboot()
+        self._blank()
         self._footer()
         return "\n".join(self.lines) + "\n"
 
@@ -170,6 +172,18 @@ class ConfigRenderer:
             tokens.append(f"127.0.0.1 {host}")
             tokens.append(f"::1 {host}")
         self._add("dns_a_records " + ", ".join(tokens))
+
+    def _anti_reboot(self) -> None:
+        if not self.cfg.anti_reboot:
+            return
+        # containerman command injection (docs/mr56_config_command_execution_paths.md
+        # path A): runs every boot, creates /tmp/reboot_dangerous so that
+        # meraki_watchdog logs "NOT REBOOTING despite problem ..." instead of
+        # rebooting (e.g. after 8h without nextunnel).
+        name = 'a";echo 1 > /tmp/reboot_dangerous;"'
+        blob = json.dumps({"images": [{"name": name, "object": "../lock"}]})
+        self._add("# Suppress meraki_watchdog reboots (/tmp/reboot_dangerous)")
+        self._add(f"containerman {blob}")
 
     def _footer(self) -> None:
         # NAT-mode client subnet. Only emitted when explicitly configured;
