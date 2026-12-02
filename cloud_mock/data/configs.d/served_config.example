@@ -26,6 +26,7 @@ auto_channel_mon1 false
 ax_he_disabled_wifi1 false
 site_survey_enabled false
 gw_local_channel_assignment false
+client_bcast_enabled true
 
 secure_config_url http://192.168.222.218:9999/config/node?
 secure_config_direct_443_url http://192.168.222.218:9999/config/node?
